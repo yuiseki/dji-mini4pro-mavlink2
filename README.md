@@ -48,7 +48,7 @@ Upload a plan in QGroundControl's Plan View, then "Take control" and "3. Start m
 
 A plan is checked as a whole when it arrives. What this aircraft would do differently from what the plan says is refused, with the item and the reason. `--mission-height` (60 m) and `--mission-radius` (300 m from the planned take-off) set the limits. It is not started more than 30 m from the planned take-off.
 
-A mission flies outside the phone's limits on speed, height and distance. **For now the phone starts one only in the aircraft's simulator.** After the pause button or a stick on the remote it does not go on until the phone is unlocked.
+A mission flies outside the phone's limits on speed, height and distance. Outside the simulator the phone therefore reads the file itself and starts only a small one: up to 5 points, 5 to 25 m high, within 50 m of the home point, 3 m/s, home when the remote is lost, and the return height at 60 m or below. It also has to be allowed with the field button on the phone's own screen; adb cannot do that. **No mission has flown outside the simulator yet.** `python -m mini4pro_mavlink.small_plan` writes such a plan from where the aircraft stands. After the pause button or a stick on the remote it does not go on until the phone is unlocked.
 
 ### Camera, gimbal and live picture
 
