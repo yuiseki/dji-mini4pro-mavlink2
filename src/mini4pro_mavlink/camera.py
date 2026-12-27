@@ -99,6 +99,13 @@ class Camera:
         flags = m.GIMBAL_MANAGER_CAP_FLAGS_HAS_PITCH_AXIS | m.GIMBAL_MANAGER_CAP_FLAGS_HAS_PITCH_LOCK if self.control else 0
         return m.MAVLink_gimbal_manager_information_message(boot_ms(s), flags, GIMBAL, 0, 0, math.radians(DOWN), math.radians(UP), 0, 0)
 
+    def gimbal_device(self, s: State, amsl):
+        if s.gimbal_pitch is None:
+            return None
+        flags = m.GIMBAL_DEVICE_CAP_FLAGS_HAS_PITCH_AXIS | m.GIMBAL_DEVICE_CAP_FLAGS_HAS_PITCH_LOCK if self.control else 0
+        return m.MAVLink_gimbal_device_information_message(
+            boot_ms(s), b"DJI", b"Mini 4 Pro", b"", 0, 0, 0, flags, 0, 0, 0, math.radians(DOWN), math.radians(UP), 0, 0, GIMBAL)
+
     def gimbal_status(self, s: State, amsl):
         if s.gimbal_pitch is None:
             return None
@@ -120,7 +127,8 @@ class Camera:
             (COMPONENT, i("CAMERA_SETTINGS")): (self.settings, 0.5), (COMPONENT, i("CAMERA_CAPTURE_STATUS")): (self.capture_status, 1),
             (COMPONENT, i("STORAGE_INFORMATION")): (self.storage, 0.2), (COMPONENT, i("VIDEO_STREAM_INFORMATION")): (self.video_stream, 0),
             (COMPONENT, i("VIDEO_STREAM_STATUS")): (self.video_status, 0),
-            (1, i("GIMBAL_MANAGER_INFORMATION")): (self.gimbal_information, 0), (1, i("GIMBAL_MANAGER_STATUS")): (self.gimbal_status, 1),
+            (1, i("GIMBAL_MANAGER_INFORMATION")): (self.gimbal_information, 0), (1, i("GIMBAL_DEVICE_INFORMATION")): (self.gimbal_device, 0),
+            (1, i("GIMBAL_MANAGER_STATUS")): (self.gimbal_status, 1),
             (1, i("GIMBAL_DEVICE_ATTITUDE_STATUS")): (self.gimbal_attitude, 5),
         }
 

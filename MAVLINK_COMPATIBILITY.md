@@ -47,6 +47,23 @@ Also answered: SET_MESSAGE_INTERVAL (20 Hz at most; the heartbeat cannot be stop
 
 Refused: every other command (UNSUPPORTED; see below for `--commands`), mission upload and clearing (MISSION_UNSUPPORTED), PARAM_SET (answered with the unchanged value), SET_MODE. MANUAL_CONTROL and SET_POSITION_TARGET are dropped; the protocol has no reply for them.
 
+## MAVSDK
+
+Tried with the mock and mavsdk 4.7.0 for Python. pymavlink is what the tests of this repository use.
+
+| works as it is | |
+|---|---|
+| telemetry, battery, GPS, in air | the flight mode is always "unknown": MAVSDK knows the modes of PX4 and ArduPilot only |
+| action.takeoff, action.land | after `set_takeoff_altitude(0)`: MAVSDK asks for 2.5 m otherwise, which is DENIED because the aircraft has its own height |
+| mission_raw upload and download, camera photo, video and mode, gimbal control and angles | |
+
+| has to be sent directly (`mavlink_direct.send_command`, COMMAND_LONG) | because MAVSDK |
+|---|---|
+| take control: NAV_GUIDED_ENABLE | has no call for it |
+| return, hold, start a mission: NAV_RETURN_TO_LAUNCH, DO_PAUSE_CONTINUE, MISSION_START | sends PX4's mode numbers instead. They are UNSUPPORTED: this is no PX4 |
+
+`action.arm()` is DENIED. Leave it out.
+
 ## Heights
 
 MSDK's `Altitude` and `AircraftLocation3D.altitude` are both above the take-off point.
