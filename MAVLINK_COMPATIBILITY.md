@@ -110,3 +110,9 @@ Nothing here is implemented or tested.
 | yaw, move | SET_POSITION_TARGET_LOCAL_NED | Virtual Stick, already in the app | possible from pymavlink and MAVSDK, not from QGC |
 | survey mission | MISSION_COUNT, MISSION_REQUEST_INT, MISSION_ITEM_INT, MISSION_ACK; items NAV_TAKEOFF, NAV_WAYPOINT, DO_CHANGE_SPEED, DO_MOUNT_CONTROL, DO_SET_CAM_TRIGG_DIST, IMAGE_START_CAPTURE, RETURN_TO_LAUNCH | KMZ by `IWaypointMissionManager` | upload possible; start by custom action; whether the Mini 4 Pro takes a KMZ is not confirmed |
 | geofence, rally | sent only if the capability bits are set | none that fits | not planned |
+
+### What a DroneTM plan is made of
+
+DroneTM (dev, b13e14ca) writes a QGroundControl plan with six commands only. That is the least a mission upload has to take. A plan with 16 photos has 36 items: NAV_TAKEOFF (frame 3, relative height), DO_MOUNT_CONTROL (pitch -80), DO_CHANGE_SPEED (ground speed), then NAV_WAYPOINT (hold 0, radius 2 m, heading NaN) and DO_DIGICAM_CONTROL (one photo) 16 times, and NAV_RETURN_TO_LAUNCH.
+
+DroneTM's ArduPilot simulation (contrib/ardupilot-sitl, ArduCopter 4.7.3) flew it: every item run, 16 photos, highest point 55.9 m. That is the reference for the order of events and for the protocol: MISSION_COUNT, one request per item, one MISSION_ACK, then MISSION_CURRENT and MISSION_ITEM_REACHED.
