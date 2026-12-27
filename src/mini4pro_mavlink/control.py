@@ -51,7 +51,7 @@ class Pending:
 
 class Control:
     def __init__(self, seat, ack, say, clock=time.monotonic):
-        """seat: open() -> error or None, action(name) -> number, answers {number: error or None}, alive, close().
+        """seat: open() -> error or None, action(name, value=0) -> number, answers {number: error or None}, alive, close().
         say(text, bad)."""
         self.seat, self.ack, self.say, self.clock = seat, ack, say, clock
         self.owner: tuple[int, int] | None = None
@@ -92,7 +92,7 @@ class Control:
             return ACCEPTED, None
         if state.real is None:
             return LATER, "The phone app allows reading only"
-        if error := self.seat.open():
+        if not self.seat.alive and (error := self.seat.open()):  # the camera may have it already
             return LATER, f"No control: {error}"
         self.owner, self.used = by, self.clock()
         return ACCEPTED, "Control taken" + ("" if state.real else " (simulator)")

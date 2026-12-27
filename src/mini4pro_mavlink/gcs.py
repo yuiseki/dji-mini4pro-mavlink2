@@ -13,6 +13,8 @@ import time
 
 from . import mavlink_common as m
 from . import messages
+from .camera import CAMERA_COMMANDS, GIMBAL_COMMANDS, Camera, image_captured
+from .camera import COMPONENT as CAMERA
 from .control import COMMANDS, Control
 from .messages import MAX_HZ, STREAMS
 from .vehicle import MODES, State
@@ -23,12 +25,12 @@ GCS_GONE_S = 5
 
 
 class Station:
-    def __init__(self, to: tuple[str, int], amsl: float | None = None, tlog=None, seat=None):
+    def __init__(self, to: tuple[str, int], amsl: float | None = None, tlog=None, seat=None, video: str | None = None):
         """amsl: height of the take-off point above sea level, from a map. DJI's own is off by up to
         hundreds of metres, and MAVLink has no way to send a position without one.
 
         seat: where commands go. MAVLink does not say who is asking, so that is only for a ground
-        station on this computer."""
+        station on this computer. video: the UDP port the live picture goes to."""
         self.to, self.amsl, self.tlog = (socket.gethostbyname(to[0]), to[1]), amsl, tlog
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         local = self.to[0].startswith("127.")
@@ -36,15 +38,19 @@ class Station:
             raise ValueError("commands are only taken from this computer")
         self.sock.bind(("127.0.0.1" if local else "", 0))
         self.control = Control(seat, self._ack, self._note) if seat else None
-        self.mav = m.MAVLink(None, SYSTEM, COMPONENT)
+        self.mavs = {c: m.MAVLink(None, SYSTEM, c) for c in (COMPONENT, CAMERA)}
+        self.mav = self.mavs[COMPONENT]
         self.mav.robust_parsing = True
+        self.camera = Camera(self.control, self._ack, self._note, self._taken, stream=video)
+        self.streams = {**{(COMPONENT, i): x for i, x in STREAMS.items()}, **self.camera.streams()}
         self.lock = threading.Lock()
-        self.interval = {i: 1 / hz for i, (_, hz) in STREAMS.items()}
-        self.due = dict.fromkeys(STREAMS, 0.0)
+        self.interval = {i: 1 / hz if hz else 0 for i, (_, hz) in self.streams.items()}
+        self.due = dict.fromkeys(self.streams, 0.0)
         self.state: State | None = None
         self.state_at = -math.inf
         self.heard_gcs = -math.inf
         self.text_id = 0
+        self.asked = COMPONENT
         self.running = True
 
     # In
@@ -59,9 +65,10 @@ class Station:
 
     # Out
 
-    def send(self, message):
-        data = message.pack(self.mav)
-        self.mav.seq = (self.mav.seq + 1) % 256
+    def send(self, message, component: int = COMPONENT):
+        mav = self.mavs[component]
+        data = message.pack(mav)
+        mav.seq = (mav.seq + 1) % 256
         self._log(data)
         try:
             self.sock.sendto(data, self.to)
@@ -84,17 +91,22 @@ class Station:
     def _note(self, text: str, bad: bool):
         self.say(text, m.MAV_SEVERITY_WARNING if bad else m.MAV_SEVERITY_INFO)
 
-    def _ack(self, command: int, result: int, to: tuple[int, int]):
-        self.send(m.MAVLink_command_ack_message(command, result, 255 if result == m.MAV_RESULT_IN_PROGRESS else 0, 0, *to))
+    def _ack(self, command: int, result: int, to: tuple[int, int], component: int | None = None):
+        self.send(m.MAVLink_command_ack_message(command, result, 255 if result == m.MAV_RESULT_IN_PROGRESS else 0, 0, *to),
+                  component or (CAMERA if command in CAMERA_COMMANDS else COMPONENT))
+
+    def _taken(self, state: State):
+        if message := image_captured(state, self.amsl, self.camera.photos - 1):
+            self.send(message, CAMERA)
 
     def stream(self, state: State):
         now = time.monotonic()
-        for i, (make, _) in STREAMS.items():
+        for i, (make, _) in self.streams.items():
             if self.interval[i] and now >= self.due[i]:
                 # From the time it was due, so that the rate does not sag, but without catching up.
                 self.due[i] = max(self.due[i] + self.interval[i], now)
                 if message := make(state, self.amsl):
-                    self.send(message)
+                    self.send(message, i[0])
 
     def run(self):
         while self.running:
@@ -103,6 +115,7 @@ class Station:
                 self.stream(state)
             if self.control:
                 self.control.tick(state)
+            self.camera.tick(state)
             wake = min((t for i, t in self.due.items() if self.interval[i]), default=math.inf) if state else math.inf
             try:
                 self.sock.settimeout(min(0.1, max(0.002, wake - time.monotonic())))
@@ -125,18 +138,25 @@ class Station:
 
     def handle(self, q):
         state = self.current()
-        if state is None or getattr(q, "target_system", SYSTEM) not in (0, SYSTEM) or getattr(q, "target_component", 0) not in (0, COMPONENT):
+        if state is None or getattr(q, "target_system", SYSTEM) not in (0, SYSTEM) or getattr(q, "target_component", 0) not in (0, COMPONENT, CAMERA):
             return
+        target = getattr(q, "target_component", 0)
+        self.asked = target or COMPONENT  # who answers
         kind, sysid, compid = q.get_type(), q.get_srcSystem(), q.get_srcComponent()
         if kind == "HEARTBEAT" and q.type == m.MAV_TYPE_GCS:
             new = time.monotonic() - self.heard_gcs > GCS_GONE_S
             self.heard_gcs = time.monotonic()
             if new:
                 self._introduce(state)
-        elif kind in ("COMMAND_LONG", "COMMAND_INT") and self.control and q.command in COMMANDS:
+        elif self.asked == CAMERA and kind not in ("COMMAND_LONG", "COMMAND_INT"):
+            return  # the camera has no parameters and no missions
+        elif kind in ("COMMAND_LONG", "COMMAND_INT") and self.control and (
+                q.command in CAMERA_COMMANDS and target in (0, CAMERA) or q.command in GIMBAL_COMMANDS and target in (0, COMPONENT)):
+            self.camera.command(q.command, parameters(q), getattr(q, "confirmation", 0), (sysid, compid), state)
+        elif kind in ("COMMAND_LONG", "COMMAND_INT") and self.control and q.command in COMMANDS and self.asked == COMPONENT:
             self.control.command(q.command, parameters(q), getattr(q, "confirmation", 0), (sysid, compid), state)
         elif kind in ("COMMAND_LONG", "COMMAND_INT"):
-            self._ack(q.command, self._command(q, state), (sysid, compid))
+            self._ack(q.command, self._command(q, state), (sysid, compid), self.asked)
         elif kind == "PARAM_REQUEST_LIST":
             for i in range(len(messages.parameters(state))):
                 self._parameter(state, i)
@@ -177,35 +197,37 @@ class Station:
         if q.command == m.MAV_CMD_REQUEST_MESSAGE:
             return self._request(whole(q.param1), whole(q.param2), state)
         if q.command == m.MAV_CMD_SET_MESSAGE_INTERVAL:
-            i, us = whole(q.param1), whole(q.param2)
-            if i not in STREAMS or us is None:
+            i, us = (self.asked, whole(q.param1)), whole(q.param2)
+            if i not in self.streams or us is None:
                 return m.MAV_RESULT_UNSUPPORTED
-            if i == m.MAVLINK_MSG_ID_HEARTBEAT and us != 0:
+            if i[1] == m.MAVLINK_MSG_ID_HEARTBEAT and us != 0:
                 return m.MAV_RESULT_DENIED  # losing it means losing the vehicle
             if us < -1:
                 return m.MAV_RESULT_DENIED
-            self.interval[i] = 0 if us == -1 else 1 / STREAMS[i][1] if us == 0 else max(us / 1e6, 1 / MAX_HZ)
+            hz = self.streams[i][1]
+            self.interval[i] = 0 if us == -1 or us == 0 and not hz else 1 / hz if us == 0 else max(us / 1e6, 1 / MAX_HZ)
             self.due[i] = 0.0
             return m.MAV_RESULT_ACCEPTED
         return m.MAV_RESULT_UNSUPPORTED
 
     def _request(self, i, index, state) -> int:
-        if i == m.MAVLINK_MSG_ID_AUTOPILOT_VERSION:
+        key, main = (self.asked, i), self.asked == COMPONENT
+        if main and i == m.MAVLINK_MSG_ID_AUTOPILOT_VERSION:
             self.send(messages.autopilot_version())
-        elif i == m.MAVLINK_MSG_ID_AVAILABLE_MODES:
+        elif main and i == m.MAVLINK_MSG_ID_AVAILABLE_MODES:
             wanted = range(1, len(MODES) + 1) if not index else [index]
             if not all(1 <= n <= len(MODES) for n in wanted):
                 return m.MAV_RESULT_DENIED
             for n in wanted:
                 self.send(messages.available_mode(n))
-        elif i == m.MAVLINK_MSG_ID_MESSAGE_INTERVAL and index in STREAMS:
-            us = self.interval[index] * 1e6
-            self.send(m.MAVLink_message_interval_message(index, round(us) or -1))
-        elif i in STREAMS:
-            message = STREAMS[i][0](state, self.amsl)
+        elif i == m.MAVLINK_MSG_ID_MESSAGE_INTERVAL and (self.asked, index) in self.streams:
+            us = self.interval[self.asked, index] * 1e6
+            self.send(m.MAVLink_message_interval_message(index, round(us) or -1), self.asked)
+        elif key in self.streams:
+            message = self.streams[key][0](state, self.amsl)
             if message is None:
                 return m.MAV_RESULT_TEMPORARILY_REJECTED  # not known at the moment
-            self.send(message)
+            self.send(message, self.asked)
         else:
             return m.MAV_RESULT_UNSUPPORTED
         return m.MAV_RESULT_ACCEPTED

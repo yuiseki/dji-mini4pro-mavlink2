@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import subprocess
 import threading
+import time
 
 from .gcs import Station
 from .sources import HubSeat, Mock, MockAircraft, Phone, Recording
@@ -13,6 +15,16 @@ from .vehicle import read
 def address(text: str) -> tuple[str, int]:
     host, _, port = text.rpartition(":")
     return host, int(port)
+
+
+def picture(url: str, port: int):
+    """The live picture as H.264 over RTP, which QGroundControl can show. Starts again when it ends."""
+    source = ["-f", "lavfi", "-re", "-i", "testsrc=size=480x270:rate=15"] if url == "test" else ["-f", "mpjpeg", "-i", url]
+    while True:
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-nostdin", "-fflags", "nobuffer", "-flags", "low_delay", *source, "-an",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "15", "-pix_fmt", "yuv420p", "-f", "rtp",
+                        f"rtp://127.0.0.1:{port}?pkt_size=1200"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1)
 
 
 def main():
@@ -29,7 +41,10 @@ def main():
     p.add_argument("--loop", action="store_true", help="start the recording again at its end")
     p.add_argument("--commands", action="store_true",
                    help="let the ground station take off, land, return and stop; with --hub or --mock, and only on this computer")
+    p.add_argument("--video", metavar="URL", help="show the live picture too: the hub's http://127.0.0.1:8088/video, or \"test\"; needs ffmpeg")
     a = p.parse_args()
+    if a.video and not a.to[0].startswith("127."):
+        p.error("--video is for a ground station on this computer")
     if a.commands and not (a.hub or a.mock):
         p.error("--commands needs --hub or --mock")
 
@@ -43,7 +58,9 @@ def main():
     else:
         source = Recording(a.recording, loop=a.loop) if a.recording else Mock()
     tlog = open(a.tlog, "xb") if a.tlog else None
-    station = Station(a.to, a.takeoff_amsl, tlog, seat)
+    station = Station(a.to, a.takeoff_amsl, tlog, seat, video="5600" if a.video else None)
+    if a.video:
+        threading.Thread(target=picture, args=(a.video, 5600), daemon=True).start()
     threading.Thread(target=station.run, daemon=True).start()
     if a.takeoff_amsl is None:
         print("No --takeoff-amsl: the position will not be sent.", flush=True)

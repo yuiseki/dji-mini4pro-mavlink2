@@ -1,5 +1,6 @@
 """As a ground station, with pymavlink rather than our own codec."""
 import json
+import math
 import os
 import socket
 import struct
@@ -37,12 +38,13 @@ class Rig:
     def get(self, kind, timeout=2):
         return self.gcs.recv_match(type=kind, blocking=True, timeout=timeout)
 
-    def command(self, command, *p, target=1):
+    def command(self, command, *p, target=1, component=1):
         p = [*p, *[0] * (7 - len(p))]
-        self.gcs.mav.command_long_send(target, 1, command, 0, *p)
+        self.gcs.mav.command_long_send(target, component, command, 0, *p)
         end = time.monotonic() + 2
         while time.monotonic() < end:
             if (a := self.get("COMMAND_ACK", 0.5)) and a.command == command:
+                assert a.get_srcComponent() == component  # QGroundControl drops the answers of others
                 return a.result
         return None
 
@@ -67,7 +69,7 @@ def rig():
 
 def test_rates(rig):
     n = rig.count(4)
-    assert n["HEARTBEAT"] == pytest.approx(4, abs=1)
+    assert n["HEARTBEAT"] == pytest.approx(8, abs=2)  # the aircraft's and the camera's
     assert n["ATTITUDE"] == pytest.approx(40, abs=5)
     assert n["GLOBAL_POSITION_INT"] == pytest.approx(20, abs=3)
 
@@ -94,7 +96,7 @@ def test_nothing_that_moves_the_aircraft_is_taken(rig):
 
 def test_version_and_unknown_requests(rig):
     assert rig.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_AUTOPILOT_VERSION) == c.MAV_RESULT_ACCEPTED
-    assert rig.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_CAMERA_INFORMATION) == c.MAV_RESULT_UNSUPPORTED
+    assert rig.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_CAMERA_INFORMATION) == c.MAV_RESULT_UNSUPPORTED  # that is the camera's
 
 
 def test_other_vehicles_are_not_answered_for(rig):
@@ -240,3 +242,37 @@ def test_long_texts_come_in_pieces(rig, length):
         got.append(rig.get("STATUSTEXT"))
     assert "".join(x.text for x in got) == text
     assert [x.chunk_seq for x in got] == list(range(len(got))) and len({x.id for x in got}) == 1 and got[0].id
+
+
+CAMERA = 100
+
+
+def test_the_camera_introduces_itself(flyer):
+    ask = lambda i: flyer.command(c.MAV_CMD_REQUEST_MESSAGE, i, component=CAMERA)
+    assert ask(c.MAVLINK_MSG_ID_CAMERA_INFORMATION) == c.MAV_RESULT_ACCEPTED
+    i = flyer.gcs.messages["CAMERA_INFORMATION"]
+    assert i.get_srcComponent() == CAMERA and bytes(i.model_name).rstrip(b"\0") == b"Mini 4 Pro"
+    assert i.flags & c.CAMERA_CAP_FLAGS_CAPTURE_IMAGE and not i.flags & c.CAMERA_CAP_FLAGS_HAS_VIDEO_STREAM
+    assert ask(c.MAVLINK_MSG_ID_STORAGE_INFORMATION) == ask(c.MAVLINK_MSG_ID_CAMERA_SETTINGS) == ask(c.MAVLINK_MSG_ID_CAMERA_CAPTURE_STATUS) == c.MAV_RESULT_ACCEPTED
+    assert ask(c.MAVLINK_MSG_ID_AUTOPILOT_VERSION) == c.MAV_RESULT_UNSUPPORTED
+
+
+def test_photo_video_and_tilt_through_the_wire(flyer):
+    assert flyer.command(c.MAV_CMD_IMAGE_START_CAPTURE, 0, 0, 1, component=CAMERA) == c.MAV_RESULT_IN_PROGRESS
+    assert final(flyer, c.MAV_CMD_IMAGE_START_CAPTURE)[-1] == c.MAV_RESULT_ACCEPTED
+    p = flyer.get("CAMERA_IMAGE_CAPTURED", 4)
+    assert (p.image_index, p.capture_result, p.lat) == (0, 1, 353606000)
+    assert flyer.command(c.MAV_CMD_VIDEO_START_CAPTURE, component=CAMERA) == c.MAV_RESULT_TEMPORARILY_REJECTED  # photo mode
+    assert flyer.command(c.MAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE, 255, 7, -1, -1, 0, 0, 1) == c.MAV_RESULT_DENIED  # not who asks
+    me = flyer.gcs.mav.srcComponent
+    assert flyer.command(c.MAV_CMD_DO_GIMBAL_MANAGER_CONFIGURE, 255, me, -1, -1, 0, 0, 1) == c.MAV_RESULT_ACCEPTED
+    assert flyer.command(c.MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW, -30, 0, float("nan"), float("nan"), 12, 0, 1) == c.MAV_RESULT_IN_PROGRESS
+    time.sleep(1)
+    q = [flyer.get("GIMBAL_DEVICE_ATTITUDE_STATUS") for _ in range(8)][-1].q
+    assert math.degrees(2 * math.asin(q[2])) == pytest.approx(-30, abs=2)
+
+
+def test_a_bridge_that_only_shows_does_not_offer_the_camera(rig):
+    assert rig.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_CAMERA_INFORMATION, component=CAMERA) == c.MAV_RESULT_ACCEPTED
+    assert rig.gcs.messages["CAMERA_INFORMATION"].flags == 0
+    assert rig.command(c.MAV_CMD_IMAGE_START_CAPTURE, 0, 0, 1, component=CAMERA) == c.MAV_RESULT_UNSUPPORTED

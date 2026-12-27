@@ -59,6 +59,16 @@ class State:
     battery_cells: tuple[float, ...] = ()  # V
     battery_amps: float | None = None  # out of the battery is positive
     battery_celsius: float | None = None
+    camera_video: bool | None = None  # its mode: False takes photos
+    shooting: bool | None = None
+    recording: bool | None = None
+    record_seconds: float | None = None
+    card: str | None = None  # "NONE", or DJI's word: "NORMAL" is the good one
+    card_total: float | None = None  # MB
+    card_left: float | None = None
+    gimbal_roll: float | None = None  # rad from level
+    gimbal_pitch: float | None = None
+    gimbal_yaw: float | None = None  # rad from the nose
     return_height: float | None = None
     height_limit: float | None = None
 
@@ -70,6 +80,10 @@ class State:
 def number(v):
     """A finite number, or None. DJI sends NaN and absent values for what it does not know."""
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
+def rad(v):
+    return None if v is None else math.radians(v)
 
 
 def place(v):
@@ -97,6 +111,8 @@ def read(t: dict, phone_ns: int) -> State | None:
     a = [number(a.get(k)) for k in ("roll", "pitch", "yaw")] if isinstance(a, dict) else [None] * 3
     if None in v:
         v = [None] * 3
+    g = t.get("GimbalAttitude")
+    g = [number(g.get(k)) for k in ("roll", "pitch")] if isinstance(g, dict) else [None] * 2
     volts, amps = number(t.get("Voltage")), number(t.get("Current"))
     level = t.get("GPSSignalLevel")
     return State(
@@ -111,9 +127,7 @@ def read(t: dict, phone_ns: int) -> State | None:
         longitude=at and at[1],
         height=number(t.get("Altitude")),
         north=v[0], east=v[1], down=v[2],
-        roll=a[0] if a[0] is None else math.radians(a[0]),
-        pitch=a[1] if a[1] is None else math.radians(a[1]),
-        yaw=a[2] if a[2] is None else math.radians(a[2]),
+        roll=rad(a[0]), pitch=rad(a[1]), yaw=rad(a[2]),
         satellites=t.get("GPSSatelliteCount"),
         gps_level=int(level[6:]) if isinstance(level, str) and level[:6] == "LEVEL_" and level[6:].isdigit() else None,
         home=place(t.get("HomeLocation")) if t.get("IsHomeLocationSet") else None,
@@ -123,6 +137,14 @@ def read(t: dict, phone_ns: int) -> State | None:
         battery_cells=cells(t.get("CellVoltages")),
         battery_amps=None if amps is None else -amps / 1000,
         battery_celsius=number(t.get("BatteryTemperature")),
+        camera_video={"SHOOT_PHOTO": False, "RECORD_VIDEO": True}.get(t.get("CameraWorkMode")),
+        shooting=t.get("IsShootingPhoto"),
+        recording=t.get("IsRecording"),
+        record_seconds=number(t.get("RecordingTime")),
+        card="NONE" if t.get("CameraSDCardInserted") is False else t.get("CameraSDCardState"),
+        card_total=number(t.get("SDCardTotalSpace")),
+        card_left=number(t.get("SDCardRemainSpace")),
+        gimbal_roll=rad(g[0]), gimbal_pitch=rad(g[1]), gimbal_yaw=rad(number(t.get("YawRelativeToAircraftHeading"))),
         return_height=number(t.get("GoHomeHeight")),
         height_limit=number(t.get("HeightLimit")),
     )

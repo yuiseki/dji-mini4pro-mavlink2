@@ -2,7 +2,7 @@
 
 Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundControl displays it.
 
-**Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop. Missions and settings are always refused.
+**Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record and tilt the camera. Missions and settings are always refused.
 
 **Commands have been tried with made-up aircraft only, never with a real one.**
 
@@ -41,6 +41,12 @@ QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/min
 - When the bridge, the hub or the network goes away, a take-off, landing or return already begun goes on in the aircraft. Nothing is sent again by itself.
 - Only a ground station on the same computer can send commands, because MAVLink does not say who is asking.
 
+### Camera, gimbal and live picture
+
+With `--commands` QGroundControl's own camera panel takes photos, changes between photo and video and records, and its gimbal menu tilts the camera. This needs no "Take control": it borrows the hub's seat for a few seconds, and is refused while another program flies.
+
+`--video http://127.0.0.1:8088/video` sends the hub's live picture to QGroundControl as H.264 over RTP (port 5600). It needs ffmpeg with libx264, and works without `--commands`.
+
 `--tlog FILE` records every packet of both directions. QGroundControl and pymavlink can read it.
 
 ## Parts
@@ -51,6 +57,7 @@ QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/min
 | `messages.py` | how that state is said in MAVLink |
 | `gcs.py` | rates, requests and refusals |
 | `control.py` | who may command, when, and how it ended |
+| `camera.py` | the camera, the gimbal and the announced video stream |
 | `sources.py` | phone, the pilot's seat at the hub, recording, mocks |
 | `mavlink_common.py` | generated, do not edit |
 

@@ -22,7 +22,7 @@ class Seat:
         self.alive = self.refuse is None
         return self.refuse
 
-    def action(self, name):
+    def action(self, name, value=0.0):
         self.asked.append(name)
         return len(self.asked)
 

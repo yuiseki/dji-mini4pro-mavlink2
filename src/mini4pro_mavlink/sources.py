@@ -100,10 +100,10 @@ class HubSeat:
         if self.sock is s:
             self.close()
 
-    def action(self, name: str) -> int:
+    def action(self, name: str, value: float = 0.0) -> int:
         self.seq += 1
         try:
-            self.sock.sendall(struct.pack(">cidB", b"A", self.seq, 0.0, len(name)) + name.encode())
+            self.sock.sendall(struct.pack(">cidB", b"A", self.seq, value, len(name)) + name.encode())
         except (OSError, AttributeError):
             self.close()
         return self.seq
@@ -164,6 +164,9 @@ class Mock:
             "AircraftAttitude": {"pitch": -5.0 if moving else 0.0, "roll": 3.0 if moving else 0.0, "yaw": (math.degrees(turn) + 180) % 360 - 180},
             "GPSSatelliteCount": 18, "GPSSignalLevel": "LEVEL_5", "IsHomeLocationSet": True,
             "HomeLocation": {"latitude": self.at[0], "longitude": self.at[1]}, "ChargeRemainingInPercent": round(90 - t / 10), "Voltage": 8000,
+            "CameraWorkMode": "SHOOT_PHOTO", "IsShootingPhoto": False, "IsRecording": False, "RecordingTime": 0,
+            "CameraSDCardInserted": True, "CameraSDCardState": "NORMAL", "SDCardTotalSpace": 117889, "SDCardRemainSpace": 117000,
+            "GimbalAttitude": {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}, "YawRelativeToAircraftHeading": 0.0,
             "Current": -4000 if flying else -500, "CellVoltages": "[4001, 3999]", "BatteryTemperature": 30.0, "GoHomeHeight": 60, "HeightLimit": 120,
         }
 
@@ -184,6 +187,7 @@ class MockAircraft(Mock):
         self.lock = threading.Lock()
         self.up, self.mode, self.motors, self.alive, self.away = 0.0, "GPS_ATTI", False, False, 0.0
         self.seq, self.answers = 0, {}
+        self.video, self.shutter, self.recorded, self.tilt, self.target = False, 0.0, None, 0.0, 0.0
 
     def open(self):
         self.alive, self.seq, self.answers = True, 0, {}
@@ -191,7 +195,7 @@ class MockAircraft(Mock):
     def close(self):
         self.alive = False
 
-    def action(self, name):
+    def action(self, name, value=0.0):
         with self.lock:
             self.seq += 1
             error = None
@@ -199,15 +203,26 @@ class MockAircraft(Mock):
                 self.mode, self.motors = "AUTO_TAKE_OFF", True
             elif name in ("land", "home"):
                 self.mode, self.away = "AUTO_LANDING" if name == "land" else "GO_HOME", 3.0
+            elif name == "photo" and not self.video:
+                self.shutter = 1.5
+            elif name in ("photo_mode", "video_mode"):
+                self.video = name == "video_mode"
+            elif name in ("record", "stop_record") and self.video:
+                self.recorded = 0.0 if name == "record" else None
+            elif name == "gimbal":
+                self.target = value
             elif name == "cancel" and self.mode != "GPS_ATTI":
                 self.mode = "GPS_ATTI"
             else:
-                error = "nothing to cancel"
+                error = "not now"
             self.answers[self.seq] = error
             return self.seq
 
     def step(self, dt: float):
         with self.lock:
+            self.shutter = max(0.0, self.shutter - dt)
+            self.recorded = None if self.recorded is None else self.recorded + dt
+            self.tilt += max(-60 * dt, min(60 * dt, self.target - self.tilt))
             if self.mode == "AUTO_TAKE_OFF":
                 self.up += self.CLIMB * dt
                 if self.up >= 1.2:
@@ -226,4 +241,6 @@ class MockAircraft(Mock):
         climb = {"AUTO_TAKE_OFF": -self.CLIMB, "AUTO_LANDING": self.SINK}.get(self.mode, 0.0)
         at = {"latitude": self.at[0], "longitude": self.at[1], "altitude": self.up}
         return {**super().telemetry(0), "AreMotorsOn": self.motors, "IsFlying": self.up > 0, "FCFlightMode": self.mode, "Altitude": self.up,
+                "CameraWorkMode": "RECORD_VIDEO" if self.video else "SHOOT_PHOTO", "IsShootingPhoto": self.shutter > 0,
+                "IsRecording": self.recorded is not None, "RecordingTime": int(self.recorded or 0), "GimbalAttitude": {"pitch": self.tilt, "roll": 0.0, "yaw": 0.0},
                 "AircraftLocation3D": at, "AircraftVelocity": {"x": 0.0, "y": 0.0, "z": climb}, "real": True}

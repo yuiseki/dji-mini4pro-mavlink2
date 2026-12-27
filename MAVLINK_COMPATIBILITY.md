@@ -39,7 +39,7 @@ QGC v5.1.5 asked exactly these when it connected.
 | REQUEST_MESSAGE AUTOPILOT_VERSION | capabilities: MAVLink 2 and parameter encoding, nothing else. No version: DJI's is not one in MAVLink's sense |
 | REQUEST_MESSAGE AVAILABLE_MODES 1..n | DJI's mode names, all "not user selectable". The numbers are those of `FCFlightMode` |
 | REQUEST_MESSAGE COMPONENT_METADATA, COMPONENT_INFORMATION | UNSUPPORTED |
-| REQUEST_MESSAGE GIMBAL_MANAGER_INFORMATION (six times) | UNSUPPORTED, until there is one |
+| REQUEST_MESSAGE GIMBAL_MANAGER_INFORMATION | see Camera and gimbal. QGC asks the camera component as well, which has none |
 | PARAM_REQUEST_LIST | two read-only values: RTH_HEIGHT, HEIGHT_LIMIT |
 | MISSION_REQUEST_LIST | 0 items. A mission stored by DJI's own app is not visible to MSDK as MAVLink items, so 0 means "none that this bridge knows" |
 
@@ -78,6 +78,29 @@ Tried with the mock through QGC v5.1.5's own buttons, and with a fake phone behi
 - A command replaced by the same operator's next one ends as CANCELLED. MAVLink has that for COMMAND_CANCEL; it is used here because QGC covers its buttons with a dialog for FAILED.
 - The first ground station to take control has it. Others get TEMPORARILY_REJECTED; NOT_IN_CONTROL would say it better but is still work in progress in MAVLink.
 
+## Camera and gimbal
+
+Tried with the mock through QGC v5.1.5's own panel and gimbal menu, and compared with how ArduCopter 4.7.3 in simulation answers the same requests. **Not with the aircraft.** Photo and tilt have been used on this aircraft from another program; recording and the change of mode have not. The keys are all readable on this aircraft (survey of 2026-11-20).
+
+The camera is a component of its own (100): QGC looks for a camera only when a camera component has a heartbeat. The gimbal is number 1 of the autopilot component, as in ArduPilot.
+
+| message or command | from MSDK | limits |
+|---|---|---|
+| CAMERA_INFORMATION | | focal length 6.72 mm from the photos; sensor and picture size are given as unknown. Without `--commands` it claims no abilities |
+| CAMERA_SETTINGS | `CameraWorkMode` | photo or video; zoom and focus unknown |
+| CAMERA_CAPTURE_STATUS | `IsShootingPhoto`, `IsRecording`, `RecordingTime`, `SDCardRemainSpace` | the photo count is since the bridge started |
+| STORAGE_INFORMATION | `CameraSDCardInserted`, `CameraSDCardState`, `SDCardTotalSpace` | any state but "NORMAL" is called unusable |
+| CAMERA_IMAGE_CAPTURED | `IsShootingPhoto` going from true to false | also for photos taken with the remote. Place and angles are those when the shutter began. No file name, no UTC. Not sent without a position. **Whether every photo shows as such a change is to be checked against the files** |
+| VIDEO_STREAM_INFORMATION, _STATUS | | with `--video` |
+| GIMBAL_MANAGER_INFORMATION, _STATUS, GIMBAL_DEVICE_ATTITUDE_STATUS | `GimbalAttitude`, `YawRelativeToAircraftHeading` | one axis: pitch, -90 to 20 degrees (the phone's limit, not the aircraft's) |
+| IMAGE_START_CAPTURE | `KeyStartShootPhoto` | one photo; a series is DENIED. ACCEPTED when the phone took it, CAMERA_IMAGE_CAPTURED when it is over |
+| VIDEO_START_CAPTURE, VIDEO_STOP_CAPTURE | `KeyStartRecord`, `KeyStopRecord` | ACCEPTED when `IsRecording` changed |
+| SET_CAMERA_MODE | `KeyCameraMode` | ACCEPTED when `CameraWorkMode` changed |
+| DO_GIMBAL_MANAGER_CONFIGURE | none | the gimbal belongs to one ground station at a time |
+| DO_GIMBAL_MANAGER_PITCHYAW | `KeyRotateByAngle` | an angle; rates, retract and neutral are DENIED. There is no yaw axis, so a yaw is not looked at: QGC sends one with every click |
+
+Not taken: GIMBAL_MANAGER_SET_ATTITUDE (QGC's joystick buttons), ROI ("Point Home"), zoom, focus, time lapse, CAMERA_FOV_STATUS.
+
 ## Later phases, from reading only
 
 Nothing here is implemented or tested.
@@ -85,7 +108,5 @@ Nothing here is implemented or tested.
 | what | QGC side | MSDK side | expected |
 |---|---|---|---|
 | yaw, move | SET_POSITION_TARGET_LOCAL_NED | Virtual Stick, already in the app | possible from pymavlink and MAVSDK, not from QGC |
-| photo, video | camera with its own heartbeat (compid 100), CAMERA_INFORMATION, IMAGE_START_CAPTURE, CAMERA_IMAGE_CAPTURED | camera keys | possible |
-| gimbal | GIMBAL_MANAGER_INFORMATION, GIMBAL_MANAGER_STATUS, GIMBAL_DEVICE_ATTITUDE_STATUS | `KeyRotateByAngle` | pitch only |
 | survey mission | MISSION_COUNT, MISSION_REQUEST_INT, MISSION_ITEM_INT, MISSION_ACK; items NAV_TAKEOFF, NAV_WAYPOINT, DO_CHANGE_SPEED, DO_MOUNT_CONTROL, DO_SET_CAM_TRIGG_DIST, IMAGE_START_CAPTURE, RETURN_TO_LAUNCH | KMZ by `IWaypointMissionManager` | upload possible; start by custom action; whether the Mini 4 Pro takes a KMZ is not confirmed |
 | geofence, rally | sent only if the capability bits are set | none that fits | not planned |
