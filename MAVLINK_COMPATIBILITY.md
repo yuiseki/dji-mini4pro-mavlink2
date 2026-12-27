@@ -9,7 +9,7 @@ QGC's behaviour is from its source at fedb156b4 (2026-12-01) and from traffic re
 - **L** sent from a live aircraft to QGC v5.1.5 on a Mac
 - **T** automatic test only
 
-The live check (2026-12-27) was indoors with the motors off, for a minute: discovery, mode and battery percentage read off QGC's screen by the operator; attitude, cell voltages, current and temperature checked in the packet log only. Turning the aircraft by hand gave the signs MAVLink defines: nose up, right side down and clockwise are positive.
+The live check (2026-12-27) was indoors with the motors off, for a minute: discovery, mode, battery percentage and the direction in which the attitude indicator moves were seen on QGC's screen by the operator; cell voltages, current and temperature were checked in the packet log only. Turning the aircraft by hand gave the signs MAVLink defines: nose up, right side down and clockwise are positive.
 
 **Not yet done with a live aircraft:** position, heights, home, speed and flight states, which need a flight outdoors.
 
