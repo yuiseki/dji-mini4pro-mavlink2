@@ -1,4 +1,6 @@
 """The rules of control alone: no sockets, and a clock that the test moves."""
+from types import SimpleNamespace
+
 import pytest
 
 from mini4pro_mavlink import mavlink_common as m
@@ -217,6 +219,16 @@ def test_pause_with_nothing_to_stop_and_continue(rig):
     assert rig.send(PAUSE, 0) == [LATER]
     assert rig.send(PAUSE, 1) == [LATER]  # no mission
     assert rig.send(PAUSE, 0.5) == [NO]
+
+
+def test_a_mission_that_may_not_go_on_does_not_sound_like_a_failed_stop(rig):
+    rig.fly()
+    rig.control.mission = SimpleNamespace(plan=None, busy=True, paused=True)
+    assert rig.send(PAUSE, 1) == [WAIT]
+    assert rig.seat.asked[-1] == "mission_resume"
+    rig.answer("the remote has control, unlock on the phone")
+    assert rig.pass_(0.2)[-1] == (PAUSE, FAILED)
+    assert rig.said[-1] == "Going on failed: the remote has control, unlock on the phone"
 
 
 def test_landing_replaces_going_home(rig):

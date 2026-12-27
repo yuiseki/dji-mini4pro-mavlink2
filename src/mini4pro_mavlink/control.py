@@ -200,7 +200,7 @@ class Control:
             self.pending = None
             self.last[a.command, a.by] = result, self.clock()
             if why:
-                self.say(f"{NAME[a.command]} failed: {why}", True)
+                self.say(f"{'Going on' if a.goal else NAME[a.command]} failed: {why}", True)
             self.ack(a.command, result, a.by)
 
     def _leave(self, why: str):
