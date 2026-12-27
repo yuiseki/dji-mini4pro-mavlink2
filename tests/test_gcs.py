@@ -2,6 +2,7 @@
 import json
 import os
 import socket
+import struct
 import threading
 import time
 
@@ -11,18 +12,18 @@ from pymavlink import mavutil
 from pymavlink.dialects.v20 import common as c
 
 from mini4pro_mavlink.gcs import Station
-from mini4pro_mavlink.sources import Mock, Recording
+from mini4pro_mavlink.sources import HubSeat, Mock, MockAircraft, Recording
 from mini4pro_mavlink.vehicle import read
 
 
 class Rig:
-    def __init__(self, amsl=40.0, tlog=None):
+    def __init__(self, amsl=40.0, tlog=None, aircraft=None):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.gcs = mavutil.mavlink_connection(f"udpin:127.0.0.1:{port}", source_system=255, dialect="common")
-        self.station = Station(("127.0.0.1", port), amsl, tlog)
-        self.feeding, self.change = True, {}
+        self.station = Station(("127.0.0.1", port), amsl, tlog, aircraft)
+        self.feeding, self.change, self.aircraft = True, {}, aircraft
         threading.Thread(target=self.station.run, daemon=True).start()
         threading.Thread(target=self._feed, daemon=True).start()
         assert self.gcs.wait_heartbeat(timeout=3)
@@ -30,8 +31,8 @@ class Rig:
     def _feed(self):
         while self.station.running:
             if self.feeding:
-                self.station.update(read({**Mock().telemetry(30), **self.change}, time.monotonic_ns()))
-            time.sleep(0.05)
+                self.station.update(read({**(self.aircraft or Mock()).telemetry(30), **self.change}, time.monotonic_ns()))
+            time.sleep(1 / 18)
 
     def get(self, kind, timeout=2):
         return self.gcs.recv_match(type=kind, blocking=True, timeout=timeout)
@@ -161,3 +162,81 @@ def test_tlog_can_be_read_back(tmp_path):
         time.sleep(0.2)
     log = mavutil.mavlink_connection(str(tmp_path / "x.tlog"), dialect="common")
     assert log.recv_match(type="ATTITUDE")
+
+
+@pytest.fixture
+def flyer():
+    r = Rig(aircraft=MockAircraft())
+    yield r
+    r.station.close()
+    r.gcs.close()
+
+
+def final(rig, command, seconds=15):
+    """Every result until the last one."""
+    got, end = [], time.monotonic() + seconds
+    while time.monotonic() < end:
+        if (a := rig.get("COMMAND_ACK", 1.5)) is None:
+            break
+        if a.command == command:
+            got.append(a.result)
+            if a.result != c.MAV_RESULT_IN_PROGRESS:
+                break
+    return got
+
+
+def test_a_flight_by_mavlink(flyer):
+    assert flyer.command(c.MAV_CMD_NAV_TAKEOFF) == c.MAV_RESULT_TEMPORARILY_REJECTED
+    assert flyer.command(c.MAV_CMD_NAV_GUIDED_ENABLE, 1) == c.MAV_RESULT_ACCEPTED
+    assert flyer.command(c.MAV_CMD_NAV_TAKEOFF) == c.MAV_RESULT_IN_PROGRESS
+    assert final(flyer, c.MAV_CMD_NAV_TAKEOFF)[-1] == c.MAV_RESULT_ACCEPTED
+    assert flyer.aircraft.up > 1
+    flyer.gcs.mav.command_int_send(1, 1, 3, c.MAV_CMD_NAV_LAND, 0, 0, 0, 0, 0, 0, 0x7FFFFFFF, 0x7FFFFFFF, float("nan"))
+    assert final(flyer, c.MAV_CMD_NAV_LAND)[-1] == c.MAV_RESULT_ACCEPTED
+    assert not flyer.aircraft.motors
+
+
+def test_commands_are_only_for_this_computer():
+    with pytest.raises(ValueError):
+        Station(("192.0.2.1", 14550), seat=MockAircraft())
+
+
+def test_the_custom_actions_ask_for_what_is_understood():
+    from mini4pro_mavlink.control import COMMANDS
+    with open(os.path.join(os.path.dirname(__file__), "..", "qgc", "mini4pro.json")) as f:
+        assert all(a["mavCmd"] in COMMANDS for a in json.load(f)["actions"])
+
+
+def test_a_seat_that_hangs_up():
+    server = socket.create_server(("127.0.0.1", 0))
+    seat = HubSeat(*server.getsockname(), "tok")
+
+    def hub(hello):
+        s, _ = server.accept()
+        s.recv(100)
+        if hello:
+            s.sendall(struct.pack(">IcQ", 2, b"H", 0) + b"{}")
+            s.recv(100)
+        s.close()
+
+    threading.Thread(target=hub, args=(False,), daemon=True).start()
+    assert seat.open() and not seat.alive
+    threading.Thread(target=hub, args=(True,), daemon=True).start()
+    assert seat.open() is None and seat.alive
+    seat.action("land")
+    end = time.monotonic() + 2
+    while seat.alive and time.monotonic() < end:
+        time.sleep(0.01)
+    assert not seat.alive
+    seat.action("land")  # no exception
+
+
+@pytest.mark.parametrize("length", [51, 99, 100, 101])
+def test_long_texts_come_in_pieces(rig, length):
+    text = ("0123456789" * 11)[:length]
+    rig.station.say(text)
+    got = []
+    while not got or len(got[-1].text) == 50:
+        got.append(rig.get("STATUSTEXT"))
+    assert "".join(x.text for x in got) == text
+    assert [x.chunk_seq for x in got] == list(range(len(got))) and len({x.id for x in got}) == 1 and got[0].id

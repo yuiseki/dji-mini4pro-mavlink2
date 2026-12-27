@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "fileType": "MavlinkActions",
+  "actions": [
+    {
+      "label": "1. Take control",
+      "description": "Needed before take-off. Given back after a minute on the ground",
+      "mavCmd": 92,
+      "param1": 1
+    },
+    {
+      "label": "2. Take off",
+      "description": "The aircraft's own take-off to 1.2 m",
+      "mavCmd": 22
+    },
+    {
+      "label": "STOP and hover",
+      "description": "Ends take-off, landing or return",
+      "mavCmd": 193,
+      "param1": 0
+    },
+    {
+      "label": "Land here",
+      "description": "Lands where it is",
+      "mavCmd": 21
+    },
+    {
+      "label": "Return home",
+      "description": "Climbs to the return height, flies back and lands",
+      "mavCmd": 20
+    },
+    {
+      "label": "Give back control",
+      "description": "The remote controller has it",
+      "mavCmd": 92,
+      "param1": 0
+    }
+  ]
+}

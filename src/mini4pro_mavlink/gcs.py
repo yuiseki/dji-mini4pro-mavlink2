@@ -1,7 +1,7 @@
 """The MAVLink side: streams the state to one ground station and answers what it asks.
 
-Read only. There is no way from here to the aircraft: every command that would move it, every
-mission and every setting is refused, in the way the protocol has for that.
+Without a `Control` there is no way from here to the aircraft: every command that would move it is
+refused. Missions and settings always are, in the way the protocol has for that.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import time
 
 from . import mavlink_common as m
 from . import messages
+from .control import COMMANDS, Control
 from .messages import MAX_HZ, STREAMS
 from .vehicle import MODES, State
 
@@ -22,12 +23,19 @@ GCS_GONE_S = 5
 
 
 class Station:
-    def __init__(self, to: tuple[str, int], amsl: float | None = None, tlog=None, bind: tuple[str, int] = ("", 0)):
+    def __init__(self, to: tuple[str, int], amsl: float | None = None, tlog=None, seat=None):
         """amsl: height of the take-off point above sea level, from a map. DJI's own is off by up to
-        hundreds of metres, and MAVLink has no way to send a position without one."""
+        hundreds of metres, and MAVLink has no way to send a position without one.
+
+        seat: where commands go. MAVLink does not say who is asking, so that is only for a ground
+        station on this computer."""
         self.to, self.amsl, self.tlog = (socket.gethostbyname(to[0]), to[1]), amsl, tlog
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.bind(bind)
+        local = self.to[0].startswith("127.")
+        if seat and not local:
+            raise ValueError("commands are only taken from this computer")
+        self.sock.bind(("127.0.0.1" if local else "", 0))
+        self.control = Control(seat, self._ack, self._note) if seat else None
         self.mav = m.MAVLink(None, SYSTEM, COMPONENT)
         self.mav.robust_parsing = True
         self.lock = threading.Lock()
@@ -36,6 +44,7 @@ class Station:
         self.state: State | None = None
         self.state_at = -math.inf
         self.heard_gcs = -math.inf
+        self.text_id = 0
         self.running = True
 
     # In
@@ -65,7 +74,18 @@ class Station:
             self.tlog.write(struct.pack(">Q", time.time_ns() // 1000) + data)
 
     def say(self, text: str, severity=m.MAV_SEVERITY_INFO):
-        self.send(m.MAVLink_statustext_message(severity, text.encode()[:50]))
+        data = text.encode("ascii", "replace")
+        if len(data) <= 50:
+            return self.send(m.MAVLink_statustext_message(severity, data))
+        self.text_id = self.text_id % 0xFFFF + 1
+        for i in range(0, len(data) + 1, 50):  # the last piece is the one that is not full
+            self.send(m.MAVLink_statustext_message(severity, data[i:i + 50], self.text_id, i // 50))
+
+    def _note(self, text: str, bad: bool):
+        self.say(text, m.MAV_SEVERITY_WARNING if bad else m.MAV_SEVERITY_INFO)
+
+    def _ack(self, command: int, result: int, to: tuple[int, int]):
+        self.send(m.MAVLink_command_ack_message(command, result, 255 if result == m.MAV_RESULT_IN_PROGRESS else 0, 0, *to))
 
     def stream(self, state: State):
         now = time.monotonic()
@@ -81,6 +101,8 @@ class Station:
             state = self.current()
             if state:  # without an aircraft there is no vehicle, not even its heartbeat
                 self.stream(state)
+            if self.control:
+                self.control.tick(state)
             wake = min((t for i, t in self.due.items() if self.interval[i]), default=math.inf) if state else math.inf
             try:
                 self.sock.settimeout(min(0.1, max(0.002, wake - time.monotonic())))
@@ -111,8 +133,10 @@ class Station:
             self.heard_gcs = time.monotonic()
             if new:
                 self._introduce(state)
+        elif kind in ("COMMAND_LONG", "COMMAND_INT") and self.control and q.command in COMMANDS:
+            self.control.command(q.command, parameters(q), getattr(q, "confirmation", 0), (sysid, compid), state)
         elif kind in ("COMMAND_LONG", "COMMAND_INT"):
-            self.send(m.MAVLink_command_ack_message(q.command, self._command(q, state), 0, 0, sysid, compid))
+            self._ack(q.command, self._command(q, state), (sysid, compid))
         elif kind == "PARAM_REQUEST_LIST":
             for i in range(len(messages.parameters(state))):
                 self._parameter(state, i)
@@ -134,10 +158,10 @@ class Station:
             self.send(m.MAVLink_ping_message(q.time_usec, q.seq, sysid, compid))
         elif kind in ("SET_MODE", "MANUAL_CONTROL", "SET_POSITION_TARGET_LOCAL_NED", "SET_POSITION_TARGET_GLOBAL_INT", "SET_ATTITUDE_TARGET"):
             if kind == "SET_MODE":
-                self.say("Refused: this bridge only shows telemetry", m.MAV_SEVERITY_WARNING)
+                self.say("Refused: modes cannot be set from here", m.MAV_SEVERITY_WARNING)
 
     def _introduce(self, state):
-        self.say("DJI Mini 4 Pro bridge: telemetry only")
+        self.say("DJI Mini 4 Pro bridge: " + ("takes commands" if self.control else "telemetry only"))
         if self.amsl is None:
             self.say("No position: take-off height not given", m.MAV_SEVERITY_WARNING)
         if state.simulator:
@@ -185,6 +209,14 @@ class Station:
         else:
             return m.MAV_RESULT_UNSUPPORTED
         return m.MAV_RESULT_ACCEPTED
+
+
+def parameters(q) -> list[float]:
+    """The seven of a command. COMMAND_INT has the place as whole numbers, with one of its own for "none"."""
+    if q.get_type() == "COMMAND_LONG":
+        return [q.param1, q.param2, q.param3, q.param4, q.param5, q.param6, q.param7]
+    x, y = (0.0 if v == 0x7FFFFFFF else float(v) for v in (q.x, q.y))
+    return [q.param1, q.param2, q.param3, q.param4, x, y, q.z]
 
 
 def whole(v: float) -> int | None:

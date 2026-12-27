@@ -29,6 +29,7 @@ UNKNOWN_MODE = 255
 
 TAKING_OFF = {"AUTO_TAKE_OFF", "MOTOR_START"}
 LANDING = {"AUTO_LANDING", "CONFIRM_LANDING"}
+RETURNING = {"GO_HOME"}
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class State:
     mode: str | None = None
     app_has_control: bool | None = None
     simulator: bool | None = None
+    real: bool | None = None  # the app takes commands: True for real flights, False for the simulator only
     latitude: float | None = None
     longitude: float | None = None
     height: float | None = None  # m above the take-off point
@@ -51,6 +53,7 @@ class State:
     satellites: int | None = None
     gps_level: int | None = None  # DJI's 0 to 5
     home: tuple[float, float] | None = None
+    home_set: bool | None = None
     battery: int | None = None  # %
     battery_volts: float | None = None
     battery_cells: tuple[float, ...] = ()  # V
@@ -103,6 +106,7 @@ def read(t: dict, phone_ns: int) -> State | None:
         mode=t.get("FCFlightMode"),
         app_has_control=t.get("VirtualStickEnabled"),
         simulator=t.get("IsSimulatorStarted"),
+        real=t.get("real"),
         latitude=at and at[0],
         longitude=at and at[1],
         height=number(t.get("Altitude")),
@@ -113,6 +117,7 @@ def read(t: dict, phone_ns: int) -> State | None:
         satellites=t.get("GPSSatelliteCount"),
         gps_level=int(level[6:]) if isinstance(level, str) and level[:6] == "LEVEL_" and level[6:].isdigit() else None,
         home=place(t.get("HomeLocation")) if t.get("IsHomeLocationSet") else None,
+        home_set=t.get("IsHomeLocationSet"),
         battery=t.get("ChargeRemainingInPercent"),
         battery_volts=volts and volts / 1000,
         battery_cells=cells(t.get("CellVoltages")),

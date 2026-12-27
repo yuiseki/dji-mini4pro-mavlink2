@@ -45,7 +45,7 @@ QGC v5.1.5 asked exactly these when it connected.
 
 Also answered: SET_MESSAGE_INTERVAL (20 Hz at most; the heartbeat cannot be stopped), REQUEST_MESSAGE for anything streamed, MESSAGE_INTERVAL, PARAM_REQUEST_READ, TIMESYNC, PING.
 
-Refused: every other command (UNSUPPORTED), mission upload and clearing (MISSION_UNSUPPORTED), PARAM_SET (answered with the unchanged value), SET_MODE. MANUAL_CONTROL and SET_POSITION_TARGET are dropped; the protocol has no reply for them.
+Refused: every other command (UNSUPPORTED; see below for `--commands`), mission upload and clearing (MISSION_UNSUPPORTED), PARAM_SET (answered with the unchanged value), SET_MODE. MANUAL_CONTROL and SET_POSITION_TARGET are dropped; the protocol has no reply for them.
 
 ## Heights
 
@@ -57,7 +57,26 @@ DJI also gives a height above sea level (`TakeoffLocationAltitude`, `AbsoluteAlt
 
 There is no PX4 or ArduPilot here, so the bridge says MAV_AUTOPILOT_GENERIC. For such a vehicle QGC itself does not send take-off, land, return, pause, go to, change altitude or start mission. The buttons are disabled or only show a message. Arm and disarm, and ROI, are sent (and refused by this bridge).
 
-A way without changing QGC is its [custom actions](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/custom_actions/custom_actions.html), a JSON file that adds buttons sending any MAV_CMD. pymavlink and MAVSDK can send commands directly.
+The way without changing QGC is its [custom actions](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/custom_actions/custom_actions.html), a JSON file that adds buttons sending any MAV_CMD. pymavlink and MAVSDK can send commands directly.
+
+## Commands (`--commands`)
+
+Tried with the mock through QGC v5.1.5's own buttons, and with a fake phone behind the real `hub.py` through pymavlink. **Not with the aircraft, nor its simulator.** The MSDK actions behind take-off and landing have flown this aircraft from another program; return and stop have not.
+
+| command | MSDK, through the phone's safety layer | ACCEPTED means | limits |
+|---|---|---|---|
+| NAV_GUIDED_ENABLE | none: takes the hub's one seat for a flying program | the seat is taken or given back | needed before all below. On the ground it lasts 60 s |
+| NAV_TAKEOFF | `KeyStartTakeoff` | flying, 0.9 m or higher, out of the take-off mode | the aircraft's own height, about 1.2 m. Any height, place or heading is DENIED |
+| NAV_LAND | `KeyStartAutoLanding` | motors off | only where it is |
+| NAV_RETURN_TO_LAUNCH | `KeyStartGoHome` | motors off | at the aircraft's own return height |
+| DO_PAUSE_CONTINUE 0 | `KeyStopTakeoff`, `KeyStopAutoLanding`, `KeyStopGoHome` | out of those modes | "continue" is DENIED: there is no mission |
+| COMPONENT_ARM_DISARM | none | never | DENIED: the motors belong to take-off and landing |
+
+- Until then the answer is IN_PROGRESS, twice a second. QGC v5.1.5 gives up after 1.2 s without a word, and sends a flight command only once.
+- A repeated request while it runs reaches the aircraft once. Within 5 s after the end it gets the old answer again.
+- FAILED comes with the reason as STATUSTEXT: refused by the phone, stopped by the remote, connection lost, too long.
+- A command replaced by the same operator's next one ends as CANCELLED. MAVLink has that for COMMAND_CANCEL; it is used here because QGC covers its buttons with a dialog for FAILED.
+- The first ground station to take control has it. Others get TEMPORARILY_REJECTED; NOT_IN_CONTROL would say it better but is still work in progress in MAVLink.
 
 ## Later phases, from reading only
 
@@ -65,7 +84,6 @@ Nothing here is implemented or tested.
 
 | what | QGC side | MSDK side | expected |
 |---|---|---|---|
-| take-off, land, return | custom action, COMMAND_LONG | `KeyStartTakeoff`, `KeyStartAutoLanding`, `KeyStartGoHome` | possible. "Accepted" and "done" are different: IN_PROGRESS, then the state |
 | yaw, move | SET_POSITION_TARGET_LOCAL_NED | Virtual Stick, already in the app | possible from pymavlink and MAVSDK, not from QGC |
 | photo, video | camera with its own heartbeat (compid 100), CAMERA_INFORMATION, IMAGE_START_CAPTURE, CAMERA_IMAGE_CAPTURED | camera keys | possible |
 | gimbal | GIMBAL_MANAGER_INFORMATION, GIMBAL_MANAGER_STATUS, GIMBAL_DEVICE_ATTITUDE_STATUS | `KeyRotateByAngle` | pitch only |

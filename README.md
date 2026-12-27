@@ -2,7 +2,9 @@
 
 Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundControl displays it.
 
-**Telemetry only.** Nothing that arrives over MAVLink reaches the aircraft. Commands, missions and settings are refused.
+**Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop. Missions and settings are always refused.
+
+**Commands have been tried with made-up aircraft only, never with a real one.**
 
 ```
 Mini 4 Pro <-> RC-N2 <-> Android app (MSDK V5) <-> hub.py <-> mini4pro-mavlink <-> QGroundControl
@@ -23,6 +25,22 @@ QGroundControl on the same computer finds it by itself (UDP 14550). For another 
 
 `--takeoff-amsl` is the height of the take-off point above sea level, read from a map. Without it no position is sent, because MAVLink positions need one and DJI's own value cannot be used (see [MAVLINK_COMPATIBILITY.md](MAVLINK_COMPATIBILITY.md)).
 
+### Commands
+
+```
+HITL_TOKEN=... uv run mini4pro-mavlink --hub 127.0.0.1:47102 --takeoff-amsl 40 --commands
+```
+
+QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/mini4pro.json](qgc/mini4pro.json) to `Documents/QGroundControl/MavlinkActions/` and choose it under Application Settings, Fly View, MAVLink Actions. The buttons are then under "Actions" in the Fly View.
+
+- **A click is a command.** QGroundControl asks no "are you sure" for these buttons. So take-off needs "Take control" first; that lasts a minute on the ground and until landing in the air. Landing, return and stop act at the first click while control is held.
+- **The remote controller comes first.** Its pause button is the way to stop the aircraft, not a button on a screen. After a takeover the phone refuses everything until it is unlocked there.
+- A refusal or a failure opens a dialog that covers QGroundControl's buttons until it is closed.
+- The phone decides: its app must be started for flying, and it refuses take-off when the simulator is not as it should be.
+- Take-off also needs a home point, a GPS level of 3 and a battery of 30 %.
+- When the bridge, the hub or the network goes away, a take-off, landing or return already begun goes on in the aircraft. Nothing is sent again by itself.
+- Only a ground station on the same computer can send commands, because MAVLink does not say who is asking.
+
 `--tlog FILE` records every packet of both directions. QGroundControl and pymavlink can read it.
 
 ## Parts
@@ -32,7 +50,8 @@ QGroundControl on the same computer finds it by itself (UDP 14550). For another 
 | `vehicle.py` | DJI: key names, units, what "unknown" looks like |
 | `messages.py` | how that state is said in MAVLink |
 | `gcs.py` | rates, requests and refusals |
-| `sources.py` | phone, recording, mock |
+| `control.py` | who may command, when, and how it ended |
+| `sources.py` | phone, the pilot's seat at the hub, recording, mocks |
 | `mavlink_common.py` | generated, do not edit |
 
 Tests: `uv run pytest`. They talk to the bridge with pymavlink, not with the generated codec.
