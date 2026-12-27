@@ -392,3 +392,39 @@ def test_a_refused_mission_leaves_the_one_before(flyer):
 def test_an_upload_that_stops_is_given_up(flyer):
     flyer.gcs.mav.mission_count_send(1, 1, 5)
     assert flyer.get("MISSION_ACK", 9).type == c.MAV_MISSION_OPERATION_CANCELLED
+
+
+def test_no_flood_of_nonsense_moves_an_aircraft_nobody_took(flyer):
+    """Every command there is, with odd parameters, and every message that could steer, to both components."""
+    import random
+    r, mav, asked = random.Random(1), flyer.gcs.mav, []
+    real = flyer.aircraft.action
+    flyer.aircraft.action = lambda name, value=0.0: (asked.append(name), real(name, value))[1]
+    flyer.aircraft.file = lambda *_: asked.append("file")
+    odd = [0, 1, -1, 2, 1e9, -1e9, float("nan"), float("inf"), 0.5, 90]
+    commands = [v for k, v in vars(c).items() if k.startswith("MAV_CMD_") and isinstance(v, int) and k not in ("MAV_CMD_NAV_GUIDED_ENABLE", "MAV_CMD_ENUM_END")]
+    answers = 0
+    for i in range(3000):
+        if i % 20 == 0:
+            time.sleep(0.01)
+            while x := flyer.gcs.recv_match(blocking=False):
+                answers += x.get_type() == "COMMAND_ACK"
+        p = [r.choice(odd) for _ in range(7)]
+        k, comp = r.choice(commands), r.choice([0, 1, 100])
+        if i % 2:
+            mav.command_long_send(1, comp, k, r.choice([0, 1, 5]), *p)
+        else:
+            mav.command_int_send(1, comp, r.choice([0, 2, 3, 6]), k, 0, 0, *p[:4], r.randint(-2**31, 2**31 - 1), r.randint(-2**31, 2**31 - 1), p[6])
+        if i % 100 == 0:
+            mav.manual_control_send(1, 1000, 1000, 1000, 1000, 0xFFFF)
+            mav.set_mode_send(1, 1, 4)
+            mav.set_position_target_local_ned_send(0, 1, 1, 8, 0, 0, 0, 0, 5, 5, 5, 0, 0, 0, 0, 0)
+            mav.mission_count_send(1, 1, r.choice([0, 1, 65535]))
+            mav.mission_item_int_send(1, 1, r.choice([0, 7, 65535]), 3, 22, 0, 1, *p[:4], 0, 0, p[4])
+    end = time.monotonic() + 3
+    while time.monotonic() < end and (x := flyer.gcs.recv_match(blocking=True, timeout=1)):
+        answers += x.get_type() == "COMMAND_ACK"
+    assert answers > 2500  # they did arrive
+    assert flyer.get("HEARTBEAT")
+    assert set(asked) <= {"photo", "record", "stop_record", "photo_mode", "video_mode", "gimbal"}
+    assert not flyer.aircraft.motors
