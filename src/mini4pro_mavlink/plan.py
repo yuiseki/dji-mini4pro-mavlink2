@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import math
+import time
 import zipfile
 from dataclasses import dataclass, field
 
@@ -202,7 +203,8 @@ def kmz(plan: Plan, home: tuple[float, float]) -> bytes:
     folder = (
         "<Folder><wpml:templateId>0</wpml:templateId><wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode><wpml:waylineId>0</wpml:waylineId>"
         f"<wpml:autoFlightSpeed>{plan.points[0].speed:g}</wpml:autoFlightSpeed>{marks}</Folder>")
-    about = "<wpml:author>mini4pro-mavlink</wpml:author><wpml:createTime>0</wpml:createTime><wpml:updateTime>0</wpml:updateTime>"
+    now = time.time_ns() // 1_000_000
+    about = f"<wpml:author>mini4pro-mavlink</wpml:author><wpml:createTime>{now}</wpml:createTime><wpml:updateTime>{now}</wpml:updateTime>"
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for name, body in (("wpmz/template.kml", about + config), ("wpmz/waylines.wpml", config + folder)):
