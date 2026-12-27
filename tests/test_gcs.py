@@ -281,3 +281,114 @@ def test_a_bridge_that_only_shows_does_not_offer_the_camera(rig):
     assert rig.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_CAMERA_INFORMATION, component=CAMERA) == c.MAV_RESULT_ACCEPTED
     assert rig.gcs.messages["CAMERA_INFORMATION"].flags == 0
     assert rig.command(c.MAV_CMD_IMAGE_START_CAPTURE, 0, 0, 1, component=CAMERA) == c.MAV_RESULT_UNSUPPORTED
+
+
+HERE = 35.3606, 138.7274
+
+
+def items(*photos, height=30.0):
+    """Like DroneTM's: take-off, camera down, speed, then points with a photo, and home."""
+    nan = float("nan")
+    out = [(c.MAV_CMD_NAV_TAKEOFF, 3, (0, 0, 0, nan), *HERE, height), (c.MAV_CMD_DO_MOUNT_CONTROL, 2, (-80, 0, 0, 0), 0, 0, 0), (c.MAV_CMD_DO_CHANGE_SPEED, 2, (0, 8, -1, 0), 0, 0, 0)]
+    for n, e in photos:
+        out += [(c.MAV_CMD_NAV_WAYPOINT, 3, (0, 2, 0, nan), HERE[0] + n / 111195, HERE[1] + e / 90690, height), (c.MAV_CMD_DO_DIGICAM_CONTROL, 2, (0, 0, 0, 0), 1, 0, 0)]
+    return [*out, (c.MAV_CMD_NAV_RETURN_TO_LAUNCH, 3, (0, 0, 0, 0), 0, 0, 0)]
+
+
+def upload(rig, plan, forget=()):
+    """Returns the result. Leaves out the first answer to the items in `forget`."""
+    forget, mav = set(forget), rig.gcs.mav
+    mav.mission_count_send(1, 1, len(plan))
+    while (q := rig.get(["MISSION_REQUEST_INT", "MISSION_ACK"], 4)) and q.get_type() == "MISSION_REQUEST_INT":
+        if q.seq in forget:
+            forget.discard(q.seq)
+            continue
+        command, frame, p, x, y, z = plan[q.seq]
+        k = 1e7 if frame != 2 else 1
+        mav.mission_item_int_send(1, 1, q.seq, frame, command, 0, 1, *p, round(x * k), round(y * k), z)
+    return q and q.type
+
+
+SPOTS = [(20, 0), (20, 10), (20, 20)]
+
+
+@pytest.fixture
+def quick():
+    r = Rig(aircraft=MockAircraft(speedup=8))
+    yield r
+    r.station.close()
+    r.gcs.close()
+
+
+def test_a_mission_from_upload_to_landing(quick):
+    plan = items(*SPOTS)
+    assert upload(quick, plan) == c.MAV_MISSION_ACCEPTED
+    assert quick.command(c.MAV_CMD_MISSION_START) == c.MAV_RESULT_TEMPORARILY_REJECTED  # no control
+    quick.command(c.MAV_CMD_NAV_GUIDED_ENABLE, 1)
+    assert quick.command(c.MAV_CMD_MISSION_START) == c.MAV_RESULT_IN_PROGRESS
+    assert final(quick, c.MAV_CMD_MISSION_START)[-1] == c.MAV_RESULT_ACCEPTED
+    reached, pictures, states, end = [], [], [], time.monotonic() + 40
+    while time.monotonic() < end and not (states and states[-1] == c.MISSION_STATE_COMPLETE):
+        x = quick.get(["MISSION_ITEM_REACHED", "CAMERA_IMAGE_CAPTURED", "MISSION_CURRENT"])
+        if x.get_type() == "MISSION_ITEM_REACHED":
+            reached.append(x.seq)
+        elif x.get_type() == "MISSION_CURRENT":
+            states.append(x.mission_state)
+            assert x.total == len(plan)
+        else:
+            pictures.append(((x.lat / 1e7 - HERE[0]) * 111195, (x.lon / 1e7 - HERE[1]) * 90690))
+    assert reached == [0, 3, 5, 7]
+    assert [(round(n), round(e)) for n, e in pictures] == SPOTS
+    assert [p[2:] for p in quick.aircraft.photos] == [(30.0, -80)] * 3
+    while quick.aircraft.motors and time.monotonic() < end:
+        time.sleep(0.1)
+    assert not quick.aircraft.motors
+
+
+def test_a_mission_can_be_stopped_gone_on_with_and_left(quick):
+    quick.aircraft.speedup = 4
+    upload(quick, items((100, 0), (100, 100)))
+    quick.command(c.MAV_CMD_NAV_GUIDED_ENABLE, 1)
+    quick.command(c.MAV_CMD_MISSION_START)
+    while quick.aircraft.state != "EXECUTING":
+        time.sleep(0.05)
+    assert upload(quick, items(*SPOTS)) == c.MAV_MISSION_DENIED  # not while it flies
+    quick.command(c.MAV_CMD_DO_PAUSE_CONTINUE, 0)
+    assert final(quick, c.MAV_CMD_DO_PAUSE_CONTINUE)[-1:] in ([], [c.MAV_RESULT_ACCEPTED])
+    time.sleep(1.2)
+    assert quick.aircraft.mode == "GPS_ATTI" and quick.station.mission.paused
+    quick.command(c.MAV_CMD_DO_PAUSE_CONTINUE, 1)
+    time.sleep(0.5)
+    assert quick.aircraft.mode == "NAVI_GO"
+    quick.command(c.MAV_CMD_NAV_RETURN_TO_LAUNCH)
+    assert final(quick, c.MAV_CMD_NAV_RETURN_TO_LAUNCH, 40)[-1] == c.MAV_RESULT_ACCEPTED
+    assert quick.station.mission.done and len(quick.aircraft.photos) < 2
+
+
+def test_what_was_uploaded_can_be_read_back(flyer):
+    plan = items(*SPOTS)
+    assert upload(flyer, plan, forget={0, 4}) == c.MAV_MISSION_ACCEPTED  # asks again for what got lost
+    flyer.gcs.mav.mission_request_list_send(1, 1)
+    assert flyer.get("MISSION_COUNT").count == len(plan)
+    for i, (command, frame, p, x, y, z) in enumerate(plan):
+        flyer.gcs.mav.mission_request_int_send(1, 1, i)
+        q = flyer.get("MISSION_ITEM_INT")
+        assert (q.seq, q.command, q.frame, q.z) == (i, command, frame, z)
+        assert q.x == round(x * (1e7 if frame != 2 else 1))
+
+
+def test_a_refused_mission_leaves_the_one_before(flyer):
+    assert upload(flyer, items(*SPOTS)) == c.MAV_MISSION_ACCEPTED
+    flyer.gcs.recv_match(type="STATUSTEXT", blocking=True, timeout=1)
+    assert upload(flyer, items((5000, 0))) == c.MAV_MISSION_INVALID_PARAM5_X
+    flyer.gcs.mav.mission_request_list_send(1, 1)
+    assert flyer.get("MISSION_COUNT").count == 10
+    flyer.gcs.mav.mission_clear_all_send(1, 1)
+    assert flyer.get("MISSION_ACK").type == c.MAV_MISSION_ACCEPTED
+    flyer.gcs.mav.mission_request_list_send(1, 1)
+    assert flyer.get("MISSION_COUNT").count == 0
+
+
+def test_an_upload_that_stops_is_given_up(flyer):
+    flyer.gcs.mav.mission_count_send(1, 1, 5)
+    assert flyer.get("MISSION_ACK", 9).type == c.MAV_MISSION_OPERATION_CANCELLED

@@ -20,6 +20,7 @@ MODES = {
     "GO_HOME": (15, "Return to home"),
     "JOYSTICK": (17, "App control"),
     "GPS_SPORT": (31, "Sport"),
+    "NAVI_GO_NEW": (45, "Waypoints"),
     "CONFIRM_LANDING": (33, "Confirm landing"),
     "TRIPOD_GPS": (38, "Tripod"),
     "MOTOR_START": (41, "Motor start"),
@@ -30,6 +31,7 @@ UNKNOWN_MODE = 255
 TAKING_OFF = {"AUTO_TAKE_OFF", "MOTOR_START"}
 LANDING = {"AUTO_LANDING", "CONFIRM_LANDING"}
 RETURNING = {"GO_HOME"}
+MISSION = {"NAVI_GO", "NAVI_GO_NEW"}
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,8 @@ class State:
     gimbal_roll: float | None = None  # rad from level
     gimbal_pitch: float | None = None
     gimbal_yaw: float | None = None  # rad from the nose
+    mission_state: str | None = None  # WaypointMissionExecuteState
+    mission_waypoint: int | None = None
     return_height: float | None = None
     height_limit: float | None = None
 
@@ -147,6 +151,8 @@ def read(t: dict, phone_ns: int) -> State | None:
         card_total=number(t.get("SDCardTotalSpace")),
         card_left=number(t.get("SDCardRemainSpace")),
         gimbal_roll=rad(g[0]), gimbal_pitch=rad(g[1]), gimbal_yaw=rad(number(t.get("YawRelativeToAircraftHeading"))),
+        mission_state=t.get("MissionState"),
+        mission_waypoint=t.get("MissionWaypoint"),
         return_height=number(t.get("GoHomeHeight")),
         height_limit=number(t.get("HeightLimit")),
     )

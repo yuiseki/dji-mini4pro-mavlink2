@@ -215,7 +215,8 @@ def test_pause_that_did_not_stop_it_says_so(rig):
 def test_pause_with_nothing_to_stop_and_continue(rig):
     rig.fly()
     assert rig.send(PAUSE, 0) == [LATER]
-    assert rig.send(PAUSE, 1) == [NO]
+    assert rig.send(PAUSE, 1) == [LATER]  # no mission
+    assert rig.send(PAUSE, 0.5) == [NO]
 
 
 def test_landing_replaces_going_home(rig):

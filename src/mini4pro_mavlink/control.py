@@ -14,14 +14,17 @@ import time
 from dataclasses import dataclass
 
 from . import mavlink_common as m
-from .vehicle import LANDING, RETURNING, TAKING_OFF, State
+from .plan import kmz
+from .vehicle import LANDING, MISSION, RETURNING, TAKING_OFF, State
 
+START = m.MAV_CMD_MISSION_START
 ALLOW, TAKEOFF, LAND, HOME, PAUSE, ARM = (
     m.MAV_CMD_NAV_GUIDED_ENABLE, m.MAV_CMD_NAV_TAKEOFF, m.MAV_CMD_NAV_LAND, m.MAV_CMD_NAV_RETURN_TO_LAUNCH, m.MAV_CMD_DO_PAUSE_CONTINUE,
     m.MAV_CMD_COMPONENT_ARM_DISARM)
-COMMANDS = {ALLOW, TAKEOFF, LAND, HOME, PAUSE, ARM}
+COMMANDS = {ALLOW, TAKEOFF, LAND, HOME, PAUSE, ARM, START}
+BUSY = TAKING_OFF | LANDING | RETURNING | MISSION
 ACTION = {TAKEOFF: "takeoff", LAND: "land", HOME: "home", PAUSE: "cancel"}
-NAME = {TAKEOFF: "Take-off", LAND: "Landing", HOME: "Return", PAUSE: "Stop"}
+NAME = {TAKEOFF: "Take-off", LAND: "Landing", HOME: "Return", PAUSE: "Stop", START: "Mission"}
 # The modes in which each is under way.
 MODES = {TAKEOFF: TAKING_OFF, LAND: LANDING, HOME: RETURNING | LANDING}
 
@@ -30,7 +33,8 @@ ACCEPTED, WAIT, LATER, DENIED, FAILED = (
 
 PROGRESS_S = 0.5  # QGroundControl gives up after 1.2 s without a word
 ANSWER_S = 15  # for the phone's yes or no; take-off itself can hold it back
-LIMIT_S = {TAKEOFF: 40, LAND: 300, HOME: 1200, PAUSE: 5}
+LIMIT_S = {START: 60, TAKEOFF: 40, LAND: 300, HOME: 1200, PAUSE: 5}
+BEGIN_S = 8  # to leave a mission and begin
 STOPPED_S = 3  # out of its mode for this long, still flying: somebody stopped it
 REPEAT_S = 5  # a repeated request within this time gets the old answer again
 IDLE_S = 60  # on the ground the seat is not kept for longer
@@ -47,13 +51,15 @@ class Pending:
     told: float
     seen: bool = False  # it has been in its mode
     away: float | None = None  # since when it is out of it
+    next: str | None = None  # to ask for when the phone has said yes to the first
+    goal: set | None = None  # modes to be in, for a pause that is a "go on"
 
 
 class Control:
-    def __init__(self, seat, ack, say, clock=time.monotonic):
+    def __init__(self, seat, ack, say, clock=time.monotonic, mission=None):
         """seat: open() -> error or None, action(name, value=0) -> number, answers {number: error or None}, alive, close().
         say(text, bad)."""
-        self.seat, self.ack, self.say, self.clock = seat, ack, say, clock
+        self.seat, self.ack, self.say, self.clock, self.mission = seat, ack, say, clock, mission
         self.owner: tuple[int, int] | None = None
         self.pending: Pending | None = None
         self.last: dict[tuple, tuple[int, float]] = {}  # (command, by) -> result, when
@@ -76,7 +82,12 @@ class Control:
                 # Not a failure: QGroundControl would put a dialog over its buttons, the one for landing too.
                 self._end(m.MAV_RESULT_CANCELLED)
             self.used = now
-            self.pending = Pending(command, by, self.seat.action(ACTION[command]), now, now)
+            if command == START:
+                seq, next_ = self.seat.file("mission.kmz", kmz(self.mission.plan, state.home)), "mission_start"
+            else:
+                flying = state.mode in MISSION or command == PAUSE and p[0] == 1
+                seq, next_ = self.seat.action("mission_resume" if p[0] == 1 and command == PAUSE else "mission_pause" if flying and command == PAUSE else ACTION[command]), None
+            self.pending = Pending(command, by, seq, now, now, next=next_, goal=MISSION if command == PAUSE and p[0] == 1 else None)
         self.ack(command, result, by)
 
     def _allow(self, p, by, state):
@@ -102,8 +113,10 @@ class Control:
         if command == ARM:
             return DENIED, "Motors start with take-off, stop with landing"
         # Where, how high, which way: the aircraft's own take-off, landing and return take no wishes.
-        if command == PAUSE and p[0] != 0:
-            return DENIED, "There is no mission to continue"
+        if command == PAUSE and p[0] not in (0, 1):
+            return DENIED, None
+        if command == START and (p[0] or p[1]):
+            return DENIED, "A mission runs from the beginning to the end"
         if command in (TAKEOFF, LAND) and any(x and not math.isnan(x) for x in p):
             return DENIED, f"{NAME[command]} takes no parameters"
         if self.owner is None:
@@ -111,13 +124,17 @@ class Control:
         if self.owner != by:
             return LATER, "Another ground station has control"
         flying = state.flying or state.motors
-        if command == TAKEOFF:
+        if command == START and not (self.mission and self.mission.plan):
+            return LATER, "No mission"
+        if command in (TAKEOFF, START):
             why = ("Already flying" if flying else "No home point yet" if not state.home_set else "GPS is too weak" if (state.gps_level or 0) < 3
-                   else "Battery unknown" if state.battery is None else f"Battery below {MIN_BATTERY} %" if state.battery < MIN_BATTERY else None)
+                   else "Battery unknown" if state.battery is None else f"Battery below {MIN_BATTERY} %" if state.battery < MIN_BATTERY else self.mission.plan.start_error(state.home) if command == START else None)
             return (LATER, why) if why else (WAIT, None)
         if not flying:
             return LATER, "Not flying"
-        if command == PAUSE and not self.pending and state.mode not in TAKING_OFF | LANDING | RETURNING:
+        if command == PAUSE and p[0] == 1 and not (self.mission and self.mission.busy and self.mission.paused):
+            return LATER, "No paused mission"
+        if command == PAUSE and p[0] == 0 and not self.pending and state.mode not in BUSY:
             return LATER, "Nothing to stop"
         return WAIT, None
 
@@ -145,15 +162,21 @@ class Control:
         answered = a.seq in self.seat.answers
         if answered and (error := self.seat.answers[a.seq]):
             return self._end(FAILED, error)
+        if answered and a.next:
+            a.seq, a.next, a.told = self.seat.action(a.next), None, now
+            return self.ack(a.command, WAIT, a.by)
         if answered:
+            if a.command == START and s.mode in TAKING_OFF | MISSION:
+                self.mission.began()
+                return self._end(ACCEPTED)
             if a.command == TAKEOFF and s.flying and not inside and (s.height or 0) >= HOVER_M:
                 return self._end(ACCEPTED)
             if a.command in (LAND, HOME) and on_ground:
                 self._end(ACCEPTED)
                 return self._leave("Landed. Control given back")
-            if a.command == PAUSE and s.mode not in TAKING_OFF | LANDING | RETURNING:
+            if a.command == PAUSE and (s.mode in a.goal if a.goal else s.mode not in BUSY):
                 return self._end(ACCEPTED)
-            if a.command in (LAND, HOME) and a.away and now - max(a.away, a.since) > STOPPED_S:
+            if a.command in (LAND, HOME) and a.away and now - max(a.away, a.since) > (STOPPED_S if a.seen else BEGIN_S):
                 return self._end(FAILED, "stopped by the remote" if a.seen else "did not begin")
         elif now - a.since > ANSWER_S:
             return self._end(FAILED, "no answer from the phone")

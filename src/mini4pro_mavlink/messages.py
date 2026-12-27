@@ -121,9 +121,9 @@ STREAMS = {
 MAX_HZ = 20
 
 
-def autopilot_version():
-    """Claims MAVLink 2 and nothing else: no missions, no commands, no parameter writes."""
-    return m.MAVLink_autopilot_version_message(m.MAV_PROTOCOL_CAPABILITY_MAVLINK2 | m.MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST,
+def autopilot_version(missions=False):
+    """Claims MAVLink 2 and, when they are taken, missions. No parameter writes."""
+    return m.MAVLink_autopilot_version_message(m.MAV_PROTOCOL_CAPABILITY_MAVLINK2 | m.MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST | (m.MAV_PROTOCOL_CAPABILITY_MISSION_INT if missions else 0),
                                                0, 0, 0, 0, [0] * 8, [0] * 8, [0] * 8, 0, 0, 0)
 
 

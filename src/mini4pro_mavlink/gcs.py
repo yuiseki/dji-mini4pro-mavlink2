@@ -1,7 +1,7 @@
 """The MAVLink side: streams the state to one ground station and answers what it asks.
 
 Without a `Control` there is no way from here to the aircraft: every command that would move it is
-refused. Missions and settings always are, in the way the protocol has for that.
+refused, and so are missions. Settings always are, in the way the protocol has for that.
 """
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ from .camera import CAMERA_COMMANDS, GIMBAL_COMMANDS, Camera, image_captured
 from .camera import COMPONENT as CAMERA
 from .control import COMMANDS, Control
 from .messages import MAX_HZ, STREAMS
+from .mission import Mission
+from .plan import Limits
 from .vehicle import MODES, State
 
 SYSTEM, COMPONENT = 1, m.MAV_COMP_ID_AUTOPILOT1
@@ -25,7 +27,7 @@ GCS_GONE_S = 5
 
 
 class Station:
-    def __init__(self, to: tuple[str, int], amsl: float | None = None, tlog=None, seat=None, video: str | None = None):
+    def __init__(self, to: tuple[str, int], amsl: float | None = None, tlog=None, seat=None, video: str | None = None, limits: Limits = Limits()):
         """amsl: height of the take-off point above sea level, from a map. DJI's own is off by up to
         hundreds of metres, and MAVLink has no way to send a position without one.
 
@@ -37,13 +39,16 @@ class Station:
         if seat and not local:
             raise ValueError("commands are only taken from this computer")
         self.sock.bind(("127.0.0.1" if local else "", 0))
-        self.control = Control(seat, self._ack, self._note) if seat else None
+        self.mission = Mission(self.send, self._note, limits) if seat else None
+        self.control = Control(seat, self._ack, self._note, mission=self.mission) if seat else None
         self.mavs = {c: m.MAVLink(None, SYSTEM, c) for c in (COMPONENT, CAMERA)}
         self.mav = self.mavs[COMPONENT]
         self.mav.robust_parsing = True
         self.camera = Camera(self.control, self._ack, self._note, self._taken, stream=video)
         self.streams = {**{(COMPONENT, i): x for i, x in STREAMS.items()}, **self.camera.streams()}
         self.lock = threading.Lock()
+        if self.mission:
+            self.streams[COMPONENT, m.MAVLINK_MSG_ID_MISSION_CURRENT] = self.mission.current, 1
         self.interval = {i: 1 / hz if hz else 0 for i, (_, hz) in self.streams.items()}
         self.due = dict.fromkeys(self.streams, 0.0)
         self.state: State | None = None
@@ -116,6 +121,7 @@ class Station:
                 self.stream(state)
             if self.control:
                 self.control.tick(state)
+                self.mission.tick(state)
             self.camera.tick(state)
             waits = bool(state and state.landing_waits and state.flying)
             if waits and (not self.waiting or time.monotonic() - self.waiting > 5):
@@ -175,6 +181,8 @@ class Station:
             # The protocol's refusal: the value it still has.
             names = [k for k, _ in messages.parameters(state)]
             self._parameter(state, names.index(q.param_id) if q.param_id in names else -1)
+        elif kind.startswith("MISSION_") and self.mission:
+            self.mission.handle(q, (sysid, compid))
         elif kind == "MISSION_REQUEST_LIST":
             self.send(m.MAVLink_mission_count_message(sysid, compid, 0, q.mission_type))
         elif kind in ("MISSION_COUNT", "MISSION_CLEAR_ALL", "MISSION_WRITE_PARTIAL_LIST"):
@@ -220,7 +228,7 @@ class Station:
     def _request(self, i, index, state) -> int:
         key, main = (self.asked, i), self.asked == COMPONENT
         if main and i == m.MAVLINK_MSG_ID_AUTOPILOT_VERSION:
-            self.send(messages.autopilot_version())
+            self.send(messages.autopilot_version(bool(self.mission)))
         elif main and i == m.MAVLINK_MSG_ID_AVAILABLE_MODES:
             wanted = range(1, len(MODES) + 1) if not index else [index]
             if not all(1 <= n <= len(MODES) for n in wanted):
