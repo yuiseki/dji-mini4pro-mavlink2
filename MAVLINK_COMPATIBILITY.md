@@ -6,9 +6,12 @@ QGC's behaviour is from its source at fedb156b4 (2026-12-01) and from traffic re
 
 - **R** sent from the recording of a real flight, decoded with pymavlink and equal to the recorded value, and displayed by QGC v5.1.5
 - **M** displayed by QGC v5.1.5 from the mock
+- **L** sent from a live aircraft to QGC v5.1.5 on a Mac
 - **T** automatic test only
 
-**Not yet done: a live aircraft shown in QGC.**
+The live check (2026-12-27) was indoors with the motors off, for a minute: discovery, mode and battery percentage read off QGC's screen by the operator; attitude, cell voltages, current and temperature checked in the packet log only. Turning the aircraft by hand gave the signs MAVLink defines: nose up, right side down and clockwise are positive.
+
+**Not yet done with a live aircraft:** position, heights, home, speed and flight states, which need a flight outdoors.
 
 ## The minimal set for discovery and telemetry
 
@@ -16,12 +19,12 @@ QGC's behaviour is from its source at fedb156b4 (2026-12-01) and from traffic re
 
 | message | Hz | what QGC does with it | from MSDK | seen | limits |
 |---|---|---|---|---|---|
-| HEARTBEAT | 1 | creates the vehicle; armed; lost after 3.5 s without | `AreMotorsOn`, `FCFlightMode`, `VirtualStickEnabled` | R | type quadrotor, autopilot generic. Stops 1.5 s after the last telemetry |
-| ATTITUDE | 10 | attitude, heading | `AircraftAttitude` (degrees) | R | DJI has no rates: NaN |
+| HEARTBEAT | 1 | creates the vehicle; armed; lost after 3.5 s without | `AreMotorsOn`, `FCFlightMode`, `VirtualStickEnabled` | R, L | type quadrotor, autopilot generic. Stops 1.5 s after the last telemetry |
+| ATTITUDE | 10 | attitude, heading | `AircraftAttitude` (degrees) | R, L | DJI has no rates: NaN |
 | GLOBAL_POSITION_INT | 5 | position, both altitudes | `AircraftLocation3D`, `Altitude`, `AircraftVelocity` (NED, m/s) | R | needs `--takeoff-amsl` |
 | VFR_HUD | 5 | ground speed, climb | `AircraftVelocity` | R | airspeed NaN. Throttle has no "unknown" and is always 0 |
 | GPS_RAW_INT | 2 | satellites, fix | `GPSSatelliteCount`, `GPSSignalLevel` | R | fix is **derived**: level 3 and up is called a 3D fix. DOP unknown. The altitude is the height above take-off plus `--takeoff-amsl`, not a GNSS one |
-| BATTERY_STATUS | 1 | the battery indicator (SYS_STATUS is not used for it) | `ChargeRemainingInPercent`, `CellVoltages`, `Voltage`, `Current`, `BatteryTemperature` | R; cells and current M | without cell voltages the total is sent as one cell |
+| BATTERY_STATUS | 1 | the battery indicator (SYS_STATUS is not used for it) | `ChargeRemainingInPercent`, `CellVoltages`, `Voltage`, `Current`, `BatteryTemperature` | R, L | without cell voltages the total is sent as one cell |
 | EXTENDED_SYS_STATE | 2 | flying, landing | `IsFlying`, `AreMotorsOn`, `FCFlightMode` | R | |
 | HOME_POSITION | 0.5 | home on the map, distance | `HomeLocation` | M | needs `--takeoff-amsl`; its altitude is that of take-off |
 | CURRENT_MODE | 0.5 | not needed: the heartbeat has the number | `FCFlightMode` | T | goes with AVAILABLE_MODES |
