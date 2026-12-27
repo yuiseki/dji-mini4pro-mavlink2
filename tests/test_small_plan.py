@@ -3,7 +3,8 @@ import math
 import pytest
 
 from dji_mini4pro_mavlink2.plan import Item, Limits, compile_plan, metres
-from dji_mini4pro_mavlink2.small_plan import SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, overlap, plan
+from dji_mini4pro_mavlink2.sources import Mock
+from dji_mini4pro_mavlink2.small_plan import SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, home_point, overlap, plan
 
 HOME = 35.3606, 138.7274
 
@@ -40,3 +41,10 @@ def test_the_survey_is_around_its_place_wherever_it_takes_off(bearing):
 def test_the_photos_of_the_survey_overlap_enough():
     along, across = overlap(SURVEY_HEIGHT)
     assert along > 0.8 and across > 0.65
+
+
+def test_it_waits_while_the_aircraft_is_off_and_then_says_so():
+    off, on = (1, {"Connection": False}), (1, Mock().telemetry(30))
+    assert home_point([(0, None), off, on]) == pytest.approx(HOME, abs=0.01)
+    assert home_point([(0, None), off, off]) is None
+    assert home_point(iter([off, on]), seconds=0) is None

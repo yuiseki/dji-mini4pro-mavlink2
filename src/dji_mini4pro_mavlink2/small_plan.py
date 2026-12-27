@@ -58,24 +58,31 @@ def plan(home: tuple[float, float], bearing: float, places=PLACES, height=HEIGHT
             "geoFence": {"circles": [], "polygons": [], "version": 2}, "rallyPoints": {"points": [], "version": 2}}
 
 
+def home_point(telemetry, seconds: float = 10):
+    """The first one the aircraft reports, or None. While the aircraft is off there is telemetry, but no aircraft in it."""
+    from .vehicle import read
+    until = time.monotonic() + seconds
+    for phone_ns, t in telemetry:
+        v = read(t, phone_ns) if t else None
+        if v and v.home:
+            return v.home
+        if time.monotonic() >= until:
+            return None
+
+
 def main():
     from .__main__ import address
     from .sources import Phone
-    from .vehicle import read
     a = argparse.ArgumentParser(prog="small_plan")
     a.add_argument("--hub", type=address, required=True, metavar="HOST:PORT")
     a.add_argument("--bearing", type=float, required=True, help="where to fly, degrees from true north, clockwise")
     a.add_argument("--survey", type=lambda x: tuple(map(float, x.split(","))), metavar="LAT,LON", help="27 photos for an orthophoto around this place, instead of the 3 of the first flight")
     a.add_argument("out", type=pathlib.Path)
     a = a.parse_args()
-    until = time.monotonic() + 10
-    for phone_ns, t in Phone(*a.hub, os.environ["HITL_TOKEN"], look_only=True):
-        if t and (home := read(t, phone_ns).home):
-            a.out.write_text(json.dumps(plan(home, a.bearing, *((SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, a.survey) if a.survey else ())), indent=1))
-            return print(f"{a.out}: bearing {a.bearing:.0f}, {'around the given place' if a.survey else 'counted from the home point'}")
-        if time.monotonic() > until:
-            break
-    raise SystemExit("No home point.")
+    if not (home := home_point(Phone(*a.hub, os.environ["HITL_TOKEN"], look_only=True))):
+        raise SystemExit("No home point. Is the aircraft on, and has it found its place?")
+    a.out.write_text(json.dumps(plan(home, a.bearing, *((SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, a.survey) if a.survey else ())), indent=1))
+    print(f"{a.out}: bearing {a.bearing:.0f}, {'around the given place' if a.survey else 'counted from the home point'}")
 
 
 if __name__ == "__main__":
