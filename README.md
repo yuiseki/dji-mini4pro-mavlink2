@@ -2,7 +2,7 @@
 
 Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundControl displays it.
 
-**Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record and tilt the camera. Missions and settings are always refused.
+**Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record, tilt the camera, and upload and fly a mission. Settings are always refused.
 
 **Commands have been tried with made-up aircraft and in the simulator of a real one, never in a real flight.**
 
@@ -35,11 +35,20 @@ QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/min
 
 - **A click is a command.** QGroundControl asks no "are you sure" for these buttons. So take-off needs "Take control" first; that lasts a minute on the ground and until landing in the air. Landing, return and stop act at the first click while control is held.
 - **The remote controller comes first.** Its pause button is the way to stop the aircraft, not a button on a screen. After a takeover the phone refuses everything until it is unlocked there.
+- **Read the button before the click.** When there is a mission, QGroundControl puts its own "Start Mission" on top of the list, which sends nothing to this vehicle, and all buttons move down by one.
 - A refusal or a failure opens a dialog that covers QGroundControl's buttons until it is closed.
 - The phone decides: its app must be started for flying, and it refuses take-off when the simulator is not as it should be.
 - Take-off also needs a home point, a GPS level of 3 and a battery of 30 %.
 - When the bridge, the hub or the network goes away, a take-off, landing or return already begun goes on in the aircraft. Nothing is sent again by itself.
 - Only a ground station on the same computer can send commands, because MAVLink does not say who is asking.
+
+### Missions
+
+Upload a plan in QGroundControl's Plan View, then "Take control" and "3. Start mission". The mission takes off by itself. "STOP and hover" pauses it, "Go on with mission" resumes, "Return home" and "Land here" end it.
+
+A plan is checked as a whole when it arrives. What this aircraft would do differently from what the plan says is refused, with the item and the reason. `--mission-height` (60 m) and `--mission-radius` (300 m from the planned take-off) set the limits. It is not started more than 30 m from the planned take-off.
+
+A mission flies outside the phone's limits on speed, height and distance. **For now the phone starts one only in the aircraft's simulator.** After the pause button or a stick on the remote it does not go on until the phone is unlocked.
 
 ### Camera, gimbal and live picture
 
@@ -57,6 +66,8 @@ With `--commands` QGroundControl's own camera panel takes photos, changes betwee
 | `messages.py` | how that state is said in MAVLink |
 | `gcs.py` | rates, requests and refusals |
 | `control.py` | who may command, when, and how it ended |
+| `plan.py` | mission items to checks to KMZ |
+| `mission.py` | the mission protocol and progress |
 | `camera.py` | the camera, the gimbal and the announced video stream |
 | `sources.py` | phone, the pilot's seat at the hub, recording, mocks |
 | `mavlink_common.py` | generated, do not edit |

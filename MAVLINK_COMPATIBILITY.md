@@ -110,8 +110,32 @@ Nothing here is implemented or tested.
 | what | QGC side | MSDK side | expected |
 |---|---|---|---|
 | yaw, move | SET_POSITION_TARGET_LOCAL_NED | Virtual Stick, already in the app | possible from pymavlink and MAVSDK, not from QGC |
-| survey mission | MISSION_COUNT, MISSION_REQUEST_INT, MISSION_ITEM_INT, MISSION_ACK; items NAV_TAKEOFF, NAV_WAYPOINT, DO_CHANGE_SPEED, DO_MOUNT_CONTROL, DO_SET_CAM_TRIGG_DIST, IMAGE_START_CAPTURE, RETURN_TO_LAUNCH | KMZ by `IWaypointMissionManager` | **the Mini 4 Pro takes a KMZ from MSDK 5.20.1 and flies it in its own simulator** (2026-12-27): 6 points, 3 photos, camera at -80, take-off included. DroneTM's own KMZ was refused at upload (GENERATE_MISSION_FILE_FAILED); it went through with a template.kml, `executeRCLostAction`, `finishAction` noAction, unique group numbers and without `gimbalEvenlyRotate`. Which of these mattered is not known |
 | geofence, rally | sent only if the capability bits are set | none that fits | not planned |
+
+## Missions
+
+DroneTM's QGroundControl plan (36 items) was uploaded, started and followed to the landing in QGC v5.1.5 with the mock, which flies from the KMZ alone. Its 16 photos are within 1.7 m and 0.02 m in height of those ArduCopter 4.7.3 took in simulation from the same plan. **The KMZ made here has not been given to the aircraft yet**; one of the same shape has flown in its simulator on 2026-12-27 (MSDK 5.20.1, 6 points, 3 photos, take-off included).
+
+DroneTM's own KMZ was refused by the aircraft at upload (GENERATE_MISSION_FILE_FAILED). It went through with a template.kml, `executeRCLostAction`, `finishAction` noAction, unique group numbers and without `gimbalEvenlyRotate`. Which of these mattered is not known.
+
+| item | becomes | refused |
+|---|---|---|
+| NAV_TAKEOFF, first and only once | the first point, above the real take-off place | a heading |
+| NAV_WAYPOINT, height relative to take-off | a point; the aircraft stops there. Hold time becomes a hover. The acceptance radius is not used | heights above sea level or terrain, a heading, closer than 0.5 m to the one before, outside the limits |
+| DO_CHANGE_SPEED | the speed from then on (3 m/s before) | above 10 m/s |
+| DO_MOUNT_CONTROL | tilt at the point | roll and yaw, outside -90 to 20 |
+| DO_DIGICAM_CONTROL (shoot), IMAGE_START_CAPTURE with one photo | a photo at the point | series, zoom, focus |
+| NAV_RETURN_TO_LAUNCH, last | the aircraft's own return, at its own return height | |
+
+Everything else is UNSUPPORTED, among it DO_SET_CAM_TRIGG_DIST: **QGC's own Survey uses that unless "hover and capture" is chosen**. Without a return at the end the aircraft hovers at the last point. When the remote is lost it goes back home.
+
+| protocol | |
+|---|---|
+| MISSION_COUNT, _REQUEST_INT, _ITEM_INT, _ACK, _REQUEST_LIST, _CLEAR_ALL | up and down, with repeated requests. A refused plan leaves the one before. Not while a mission flies |
+| MISSION_CURRENT, MISSION_ITEM_REACHED | 1 Hz, and at each point. DJI tells the point it reached |
+| MAV_CMD_MISSION_START | gives the KMZ to the phone and starts it. ACCEPTED when the aircraft has begun |
+| DO_PAUSE_CONTINUE | `pauseMission`, `resumeMission` |
+| starting at another item, fences, rally points, partial lists | refused |
 
 ### What a DroneTM plan is made of
 

@@ -14,10 +14,21 @@
       "mavCmd": 22
     },
     {
+      "label": "3. Start mission",
+      "description": "Flies the uploaded mission, take-off included",
+      "mavCmd": 300
+    },
+    {
       "label": "STOP and hover",
       "description": "Ends take-off, landing or return",
       "mavCmd": 193,
       "param1": 0
+    },
+    {
+      "label": "Go on with mission",
+      "description": "After STOP",
+      "mavCmd": 193,
+      "param1": 1
     },
     {
       "label": "Land here",
