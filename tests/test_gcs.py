@@ -140,6 +140,11 @@ def test_without_a_height_there_is_no_position_and_it_says_so():
     r.station.close()
 
 
+def test_a_landing_that_waits_is_told(rig):
+    rig.change = {"IsLandingConfirmationNeeded": True}
+    assert "left stick" in rig.get("STATUSTEXT").text
+
+
 def test_garbage_does_not_stop_it(rig):
     s = rig.station.sock.getsockname()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as x:

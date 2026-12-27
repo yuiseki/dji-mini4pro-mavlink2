@@ -39,6 +39,7 @@ class State:
     flying: bool | None = None
     mode: str | None = None
     app_has_control: bool | None = None
+    landing_waits: bool | None = None  # just above the ground, for a person to confirm
     simulator: bool | None = None
     real: bool | None = None  # the app takes commands: True for real flights, False for the simulator only
     latitude: float | None = None
@@ -121,6 +122,7 @@ def read(t: dict, phone_ns: int) -> State | None:
         flying=t.get("IsFlying"),
         mode=t.get("FCFlightMode"),
         app_has_control=t.get("VirtualStickEnabled"),
+        landing_waits=t.get("IsLandingConfirmationNeeded"),
         simulator=t.get("IsSimulatorStarted"),
         real=t.get("real"),
         latitude=at and at[0],

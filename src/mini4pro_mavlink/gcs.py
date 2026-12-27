@@ -50,6 +50,7 @@ class Station:
         self.state_at = -math.inf
         self.heard_gcs = -math.inf
         self.text_id = 0
+        self.waiting = 0.0  # when it was last said that the landing waits
         self.asked = COMPONENT
         self.running = True
 
@@ -116,6 +117,12 @@ class Station:
             if self.control:
                 self.control.tick(state)
             self.camera.tick(state)
+            waits = bool(state and state.landing_waits and state.flying)
+            if waits and (not self.waiting or time.monotonic() - self.waiting > 5):
+                self.waiting = time.monotonic()
+                self.say("Landing paused: hold the left stick down if clear", m.MAV_SEVERITY_WARNING)
+            elif not waits:
+                self.waiting = 0.0
             wake = min((t for i, t in self.due.items() if self.interval[i]), default=math.inf) if state else math.inf
             try:
                 self.sock.settimeout(min(0.1, max(0.002, wake - time.monotonic())))
