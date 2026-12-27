@@ -37,7 +37,7 @@
     },
     {
       "label": "Return home",
-      "description": "Climbs to the return height, flies back and lands",
+      "description": "Flies back and lands. Near home it does not climb first",
       "mavCmd": 20
     },
     {

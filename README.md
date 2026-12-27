@@ -44,7 +44,7 @@ QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/min
 
 ### Missions
 
-Upload a plan in QGroundControl's Plan View, then "Take control" and "3. Start mission". The mission takes off by itself. "STOP and hover" pauses it, "Go on with mission" resumes, "Return home" and "Land here" end it.
+Upload a plan in QGroundControl's Plan View, then "Take control" and "3. Start mission". The mission takes off by itself. "STOP and hover" pauses it, "Go on with mission" resumes, "Return home" and "Land here" end it. Near home the aircraft returns at its present height and does not climb to the return height first (seen from 22 m away), so the way back must be clear at that height.
 
 A plan is checked as a whole when it arrives. What this aircraft would do differently from what the plan says is refused, with the item and the reason. `--mission-height` (60 m) and `--mission-radius` (300 m from the planned take-off) set the limits. It is not started more than 30 m from the planned take-off.
 

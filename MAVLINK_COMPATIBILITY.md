@@ -87,7 +87,7 @@ A landing can stop at about 0.5 m and wait until a person confirms it by holding
 | NAV_GUIDED_ENABLE | none: takes the hub's one seat for a flying program | the seat is taken or given back | needed before all below. On the ground it lasts 60 s |
 | NAV_TAKEOFF | `KeyStartTakeoff` | flying, 0.9 m or higher, out of the take-off mode | the aircraft's own height, about 1.2 m. Any height, place or heading is DENIED |
 | NAV_LAND | `KeyStartAutoLanding` | motors off | only where it is |
-| NAV_RETURN_TO_LAUNCH | `KeyStartGoHome` | motors off | at the aircraft's own return height |
+| NAV_RETURN_TO_LAUNCH | `KeyStartGoHome` | motors off | at the aircraft's own return height, but not from near home. Measured in the simulator from 22 m away at 20 m, return height 60 m: it did not climb, but flew back at 20 m |
 | DO_PAUSE_CONTINUE 0 | `KeyStopTakeoff`, `KeyStopAutoLanding`, `KeyStopGoHome` | out of those modes | "continue" is DENIED: there is no mission |
 | COMPONENT_ARM_DISARM | none | never | DENIED: the motors belong to take-off and landing |
 
@@ -144,7 +144,7 @@ DroneTM's own KMZ was refused by the aircraft at upload (GENERATE_MISSION_FILE_F
 | DO_DIGICAM_CONTROL (shoot), IMAGE_START_CAPTURE with one photo | a photo at the point | series, zoom, focus |
 | DO_SET_CAM_TRIGG_DIST (QGC's Survey) | places to stop and take a photo, each so many metres along the way, and one at the start and end when asked for | below 1 m |
 | SET_CAMERA_MODE to photo | nothing; the camera has to be in photo mode at the start | video, survey |
-| NAV_RETURN_TO_LAUNCH, last | the aircraft's own return, at its own return height | |
+| NAV_RETURN_TO_LAUNCH, last | the aircraft's own return, at its own return height; from near home at the present height | |
 
 Everything else is UNSUPPORTED. Without a return at the end the aircraft hovers at the last point. When the remote is lost it goes back home.
 
