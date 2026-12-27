@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- LinkService: keeps the link to the computer alive with the screen off -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- No backup: the token of the link is in the app's data -->
+    <application
+        android:name=".App"
+        android:allowBackup="false"
+        android:icon="@drawable/icon"
+        android:label="操縦モニター"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+        tools:replace="android:allowBackup">
+
+        <meta-data android:name="com.dji.sdk.API_KEY" android:value="${DJI_APP_KEY}" />
+
+        <!-- Opens by itself when the remote controller is plugged in, which also gives the app the right to use it -->
+        <activity
+            android:name=".MonitorActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" android:resource="@xml/accessory_filter" />
+        </activity>
+
+        <service android:name=".LinkService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+    </application>
+</manifest>

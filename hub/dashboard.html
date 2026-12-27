@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Mini 4 Pro</title>
+<!-- Nothing here is a panel on top of the picture. Every line is a direction or a place, put through the same lens as
+     the picture: the compass lies on the horizon, distances lie on the ground, the take-off point stands where it is.
+     Only what belongs to no place (height, speed, batteries) sits on the inside of the same sphere, at its edge. -->
+<style>
+  :root { --mac: #d3f07c; --rc: #ffffff; --auto: #c3b6ff; --idle: #c9cde6; --lost: #ff5a5f; --slow: #ffc861; --seen: #6fe6da }
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100% }
+  body { background: #07080f; color: #e9ebfa; overflow: hidden; cursor: default; user-select: none;
+    font: 500 12px/1.5 "Avenir Next", "Inter", "Noto Sans", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .06em }
+  body > * { position: absolute }
+  [hidden] { display: none !important }
+  /* Bright skies are held back so that thin lines can be read on them; the dark half of the picture stays as it is. */
+  #far, #video { filter: url(#tone) }
+  #far { inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); filter: url(#tone) blur(28px) }
+  .old { filter: url(#tone) grayscale(1) brightness(.45) !important }
+  #dusk, #scene { inset: 0; width: 100%; height: 100%; pointer-events: none }
+  #who { top: 20px; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 0 6px #0a0c24a0, 0 1px 2px #0a0c2490 }
+  #who b { display: block; font-size: 25px; font-weight: 500; line-height: 1.25; letter-spacing: .2em; margin-right: -.2em; color: var(--c) }
+  #who span { font-size: 12px; letter-spacing: .12em; text-transform: uppercase }
+  #who.lost b, #who.slow b { display: inline-block; background: #c4202b; color: #fff; padding: 5px 20px 5px 24px; margin: 0 }
+  #who.slow b { background: var(--slow); color: #1a1405 }
+  #who span:not(:empty) { display: block }
+  #who.lost span, #who.slow span { font-size: 15px; padding-top: 4px }
+  #alarms { top: 92px; left: 0; right: 0; text-align: center; pointer-events: none; font-size: 15px; letter-spacing: .1em }
+  #who.lost ~ #alarms, #who.slow ~ #alarms { top: 108px }
+  #alarms div { margin-top: 5px } #alarms i { font-style: normal; display: inline-block; padding: 2px 12px; text-shadow: 0 0 6px #0a0c24, 0 1px 2px #0a0c24 }
+  #alarms .warn i { color: var(--slow) } #alarms .bad i { background: #c4202b; color: #fff; text-shadow: none; font-size: 17px }
+  #news { top: 22px; left: 30px; pointer-events: none; font-size: 12px; text-shadow: 0 0 5px #0a0c24b0, 0 1px 2px #0a0c24a0 }
+  #news time { opacity: .65; margin-right: 10px } #news .mac { color: var(--mac) } #news .bad { color: var(--slow) }
+  #state { top: 18px; right: 28px; text-align: right; text-shadow: 0 0 5px #0a0c24b0, 0 1px 2px #0a0c24a0 }
+  #state div { height: 22px } #state span { margin-left: 16px } #state .sim { color: var(--auto) }
+  button { all: unset; cursor: pointer; margin-left: 16px; padding: 4px 0; border-bottom: 1px solid #e9ebfa60 } button:hover, button:focus-visible { border-color: #fff; color: #fff }
+  button:disabled { opacity: .5; cursor: default; border-color: transparent }
+  #rec::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border: 1.5px solid currentColor; border-radius: 50% } #rec.on::before { background: var(--lost); border-color: var(--lost) }
+  #stopped { left: 0; right: 0; top: 44%; text-align: center; pointer-events: none; font-size: 15px; letter-spacing: .12em } #stopped b { display: inline-block; font-size: 25px; font-weight: 500; letter-spacing: .2em; background: #c4202b; color: #fff; padding: 6px 20px 6px 24px } #stopped span { display: block; margin-top: 8px }
+  #detail { left: 30px; right: 30px; bottom: 120px; height: 190px; display: grid; grid-template-columns: 200px 1fr 1fr 1fr 250px; gap: 26px; padding: 16px; text-shadow: 0 0 5px #0a0c24; isolation: isolate }
+  #detail::before { content: ""; position: absolute; inset: -40px -30px; z-index: -1; background: linear-gradient(transparent, #080a1ec0 28%, #080a1ec0 74%, transparent) }
+  #detail canvas { width: 100%; height: 140px; display: block } #detail > div { overflow: hidden } #more { white-space: pre-line } #log time { opacity: .6; margin-right: 8px }
+</style>
+<svg width="0" height="0"><filter id="tone" color-interpolation-filters="sRGB"><feComponentTransfer>
+  <feFuncR type="table" tableValues="0 .16 .31 .45 .555 .625"/><feFuncG type="table" tableValues="0 .162 .315 .46 .57 .64"/><feFuncB type="table" tableValues=".008 .172 .33 .478 .592 .67"/>
+</feComponentTransfer></filter></svg>
+<canvas id="far" width="48" height="27"></canvas>
+<canvas id="video" width="480" height="270"></canvas>
+<canvas id="dusk"></canvas>
+<canvas id="scene"></canvas>
+<div id="detail" hidden>
+  <div id="more"></div>
+  <div>HEIGHT m<canvas id="trace-height"></canvas></div><div>FORWARD m/s<canvas id="trace-speed"></canvas></div><div>VIDEO DELAY ms<canvas id="trace-late"></canvas></div>
+  <div id="log"></div>
+</div>
+<div id="news"></div>
+<div id="stopped" role="alert"><b></b><span></span></div>
+<div id="who" class="lost" role="status"><b>NO LINK</b><span></span></div>
+<div id="alarms"></div>
+<div id="state"><div><span id="mode"></span><span id="real"></span><span id="time"></span></div><div><button id="open" aria-expanded="false">DATA</button><button id="rec" disabled>REC</button></div></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const OLD = 1000, RAD = Math.PI / 180, turn = d => (d % 360 + 360) % 360, FONT = '"Avenir Next", "Inter", "Noto Sans", sans-serif';
+const TONE = Object.fromEntries(["mac", "rc", "auto", "idle", "lost", "slow", "seen"].map(k => [k, css("--" + k)]));
+
+// Three sources, each with its own age: s the telemetry, pulse the hub itself, shown the picture on this screen.
+let s = null, heard = -Infinity, pulse = null, beat = -Infinity, shown = -Infinity;
+let tookOver = "", asked = null, sawAt = -Infinity, saw = "", tilted = -Infinity;
+const hist = [], track = [], news = [];
+
+// key, name, unit, level, digits
+const CELLS = [
+  ["bat", "AIRCRAFT", "%", v => v < 25 ? "bad" : v < 40 ? "warn" : ""], ["rc", "REMOTE", "%", v => v < 30 ? "bad" : v < 45 ? "warn" : ""],
+  ["sats", "SATELLITES", "", v => v < 8 ? "bad" : v < 12 ? "warn" : ""],
+  ["up", "UPLINK", "%", v => v < 40 ? "bad" : v < 70 ? "warn" : ""], ["down", "DOWNLINK", "%", v => v < 40 ? "bad" : v < 70 ? "warn" : ""],
+  ["delay", "VIDEO DELAY", "ms", v => v > 400 ? "bad" : v > 200 ? "warn" : ""],
+  ["wind", "WIND", "m/s", v => v >= 8 ? "bad" : v >= 5 ? "warn" : "", 1], ["rth", "RETURN HEIGHT", "m"],
+];
+const SHORT = { bat: "AIR", rc: "RC", sats: "SAT", up: "UP", down: "DOWN", delay: "DELAY", wind: "WIND", rth: "RTH" };
+const ALARM = { bat: "AIRCRAFT BATTERY", rc: "REMOTE BATTERY" };
+// Only in the details, unless something is wrong with them.
+const HIDDEN = [["temp", "BATTERY TEMPERATURE", "°C", v => v > 55 || v < 10 ? "bad" : v > 48 || v < 15 ? "warn" : "", 1], ["fps", "VIDEO", "fps", v => v < 8 ? "bad" : v < 15 ? "warn" : ""]];
+
+const PILOT = [["engaged", "MacBook took control"], ["the remote took over", "Remote took control"], ["stopping", "Commands stopped arriving"], ["no command", "No commands, control given back"],
+  ["take off", "Automatic take-off"], ["land", "Automatic landing"], ["go home", "Returning home"], ["cancel", "Automatic flight cancelled"], ["unlocked", "Unlocked on the phone"], ["released", "MacBook gave control back"]];
+const ACTS = { engage: "take control", release: "give control back", takeoff: "take off", land: "land", home: "return home", cancel: "cancel", photo: "photo", gimbal: "turn camera", mission: "take a mission", mission_start: "start the mission", mission_pause: "pause the mission", mission_resume: "go on with the mission", record: "record", stop_record: "stop recording", photo_mode: "photo mode", video_mode: "video mode" };
+const SAY = {
+  program: v => v === "connected" ? "Flight program connected" : "Flight program gone", asked: v => "Asked to " + (v === "photo" ? "take a photo" : ACTS[v] || v), refused: v => "Refused, " + v,
+  AreMotorsOn: v => v ? "Motors on" : "Motors off", IsFlying: v => v ? "Airborne" : "Landed", FlightModeString: v => "Mode " + v,
+  authority: v => ({ RC_PAUSE_STOP: "Pause button", RC_SWITCH: "Mode switch", RC_ONE_KEY_GO_HOME: "Return button" }[v] || "Control " + v),
+  recording: v => v === "started" ? "Recording" : "Recording saved " + v.slice(6), hub: v => v.startsWith("phone at") ? "Phone connected" : "Phone unreachable", IsSimulatorStarted: v => v ? "Simulator on" : "Simulator off", IsLandingConfirmationNeeded: v => v ? "Landing waits for you" : "Landing goes on",
+  pilot: v => (PILOT.find(([k]) => String(v).startsWith(k)) || [, v])[1],
+};
+const QUIET = new Set(["PauseButtonDown", "GoHomeButtonDown", "VirtualStickEnabled", "RemoteControllerFlightMode", "Connection", "GoHomeState"]);
+
+function event([time, key, value]) {
+  const v = String(value);
+  if (key === "pilot" && v.startsWith("the remote took over")) tookOver = "Land with the remote";
+  if (key === "pilot" && v.startsWith("no command")) tookOver = "MacBook commands stopped, land with the remote";
+  if (key === "pilot" && (v === "engaged" || v.startsWith("unlocked")) || key === "IsFlying" && !value) tookOver = "";
+  if (QUIET.has(key) || v === "MSDK_REQUEST") return;
+  const d = document.createElement("div"), t = document.createElement("time");
+  d.className = key === "refused" || key === "hub" && v.startsWith("no phone") ? "bad" : key === "pilot" && v === "engaged" ? "mac" : "";
+  t.textContent = time; d.append(t, SAY[key] ? SAY[key](value) : `${key} ${value}`);
+  $("log").append(d);
+  while ($("log").children.length > 8) $("log").firstChild.remove();
+  // The hub repeats old events to a page that opens; only new ones are news.
+  const [h, m, sec] = time.split(":"), now = new Date(), age = (now.getHours() - h) * 3600 + (now.getMinutes() - m) * 60 + now.getSeconds() - sec;
+  if (Math.abs(age) < 5) news.push([performance.now(), d.cloneNode(true)]);
+}
+
+function telemetry(t) {
+  const now = heard = performance.now();
+  if (t.wind != null) t.wind /= 10;  // it comes in dm/s
+  const h = (t.yaw || 0) * RAD, moving = t.vn != null && t.ve != null && t.yaw != null;
+  t.speed = t.vn == null || t.ve == null ? null : Math.hypot(t.vn, t.ve);
+  t.ahead = moving ? t.vn * Math.cos(h) + t.ve * Math.sin(h) : null;
+  if (t.flying && !(s && s.flying)) track.length = 0;
+  hist.push({ at: now, alt: t.alt, ahead: t.ahead, cmd: t.cmd ? t.cmd[0] : null, late: t.delay });
+  while (hist.length && now - hist[0].at > 60000) hist.shift();
+  if (t.xy && t.flying && t.alt != null) {
+    const p = track[track.length - 1];
+    if (!p || Math.hypot(p[0] - t.xy[0], p[1] - t.xy[1], p[2] - t.alt) > .5) track.push([...t.xy, t.alt, !!t.engaged]);
+    if (track.length > 3000) track.shift();
+  }
+  // The gimbal reports steps, some of them 0.2 s apart: while it moves, its angle and the picture do not belong together.
+  if (s && s.gimbal != null && t.gimbal != null && Math.abs(t.gimbal - s.gimbal) > .5) tilted = now;
+  s = t;
+}
+
+// What can be believed right now
+
+function truth() {
+  const now = performance.now(), hub = now - beat < OLD, link = hub && pulse.link, values = link && s && s.link && now - heard < OLD;
+  return { now, hub, link, values, plane: values && s.aircraft !== false, video: now - shown < OLD };
+}
+
+const HAND = "Fly with the remote", BACK = "Pause button or stick takes over", STOP = "Pause button stops it";
+/** [state, title, more] */
+function who(t) {
+  if (!t.hub) return ["lost", "NO LINK", "Hub stopped, fly with the remote"];
+  if (!t.link) return ["lost", "NO LINK", "Phone unreachable, fly with the remote"];
+  if (!t.values) return t.video ? ["lost", "CONTROL UNKNOWN", "Telemetry stopped, fly with the remote"] : ["lost", "NO LINK", HAND];
+  if (!t.plane) return ["lost", "NO AIRCRAFT", HAND];
+  const auto = /take.?off/i.test(s.mode) ? "TAKING OFF" : /land/i.test(s.mode) ? "LANDING" : /go.?home|rth/i.test(s.mode) ? "RETURNING" : "";
+  if (s.detour) return ["slow", "SLOW LINK", s.engaged ? "MacBook still has control, take over with the remote" : "MacBook cannot fly"];
+  if (s.landing_waits && s.flying) return ["slow", "LANDING PAUSED", "Hold the left stick down if the ground is clear"];
+  if (s.engaged) return ["mac", "MACBOOK", BACK];
+  if (s.flying == null || s.engaged == null && s.flying) return ["lost", "CONTROL UNKNOWN", HAND];
+  if (auto && (s.flying || s.motors)) return ["auto", auto, tookOver || STOP];
+  if (s.mission && (s.flying || s.motors)) return ["auto", "MISSION", tookOver || STOP];
+  if (s.flying) return ["rc", "REMOTE", tookOver];
+  return ["idle", s.motors ? "MOTORS ON" : "ON GROUND", s.program ? "Flight program connected" : ""];
+}
+
+// Writing only what changed
+
+const set = (e, text) => { if (typeof e === "string") e = $(e); if (e.textContent !== text) e.textContent = text };
+const cls = (e, name) => { if (e.className !== name) e.className = name };
+const num = (v, digits = 0) => v == null ? "–" : (Math.abs(v) < .5 * 10 ** -digits ? 0 : v).toFixed(digits).replace("-", "−");
+const clock = t => t == null ? "–" : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const seconds = t => `${Math.floor(t / 1000)} s`;
+
+function words(t, v) {
+  const [state, title, more] = who(t), w = $("who");
+  cls(w, state); if (w.c !== state) w.style.setProperty("--c", TONE[w.c = state]);
+  set(w.children[0], title); set(w.children[1], more);
+  cls($("video"), t.video ? "" : "old"); cls($("far"), t.video ? "" : "old"); $("stopped").hidden = t.video;
+  if (!t.video) { set($("stopped").children[0], shown > 0 ? "VIDEO STOPPED" : "NO VIDEO"); set($("stopped").children[1], shown > 0 ? seconds(t.now - shown) + " old" : "") }
+  if (v.seen && t.video) sawAt = t.now, saw = v.seen.what;
+  set("mode", v.mode || ""); set("real", v.sim ? "SIMULATOR" : v.real ? "REAL" : v.real === false ? "SIMULATOR ONLY" : v.mode ? "VIEW ONLY" : ""); cls($("real"), v.sim ? "sim" : ""); set("time", v.flown == null ? "" : clock(v.flown));
+
+  const alarms = [];
+  if (v.home === false) alarms.push(["warn", "NO HOME POINT"]);
+  if (v.looking && !v.seen && t.now - sawAt < 20000) alarms.push(["warn", `${saw} LOST ${seconds(t.now - sawAt)}`]);
+  for (const [k, name, unit, level, digits] of [...CELLS, ...HIDDEN]) {
+    const l = v[k] == null || !level || k === "fps" && !t.video ? "" : level(v[k]);
+    if (l === "bad" || l && !CELLS.some(c => c[0] === k)) alarms.push([l, `${ALARM[k] || name} ${num(v[k], digits)} ${unit}`]);
+  }
+  const list = $("alarms");
+  while (list.children.length > alarms.length) list.lastChild.remove();
+  alarms.forEach(([l, text], i) => { const e = list.children[i] || list.appendChild(document.createElement("div")).appendChild(document.createElement("i")).parentNode; cls(e, l); set(e.firstChild, text) });
+
+  while (news.length && t.now - news[0][0] > 7000 || news.length > 3) news.shift();
+  const fresh = news.map(x => x[1]);
+  if (fresh.length !== $("news").children.length || fresh.some((e, i) => e !== $("news").children[i])) $("news").replaceChildren(...fresh);
+
+  const rec = t.hub && pulse.rec, on = rec && rec.seconds != null;
+  if (asked && rec && (asked.cut ? t.now - asked.at > 1000 : on === asked.on || t.now - asked.at > 8000)) asked = null;
+  const cut = on && v.motors;  // the hub records every flight: in the air, stopping only starts the next one
+  cls($("rec"), on ? "on" : ""); $("rec").disabled = !rec || !rec.can;
+  set("rec", asked ? "WAIT" : on ? `${clock(rec.seconds)} ${cut ? "SPLIT" : "STOP"}` : "RECORD"); $("rec").hidden = !rec || !rec.can;
+  if (detail) set("more", [["PITCH", num(v.pitch, 1), "°"], ["ROLL", num(v.roll, 1), "°"], ["CAMERA", num(v.gimbal), "°"], ...HIDDEN.map(([k, n, u, , d]) => [n, num(v[k], d), u]), ["VIDEO DATA", num(v.mbps, 1), "Mbps"], ["VOLTAGE", v.volt == null ? "–" : num(v.volt / 1000, 2), "V"], ["ROUND TRIP", num(v.ping), "ms"]].map(x => x.join(" ")).join("\n"));
+  return state;
+}
+
+// The sphere. Directions are an angle to the side of the nose and an angle above level; the lens was measured on
+// 2026-12-27 (68.5 degrees wide), and the gimbal's angle is from level, right to about 1 degree.
+const FOCAL = .5 / Math.tan(34.25 * RAD);
+let g, W, H, box = [0, 0, 1, 1];  // where the picture is
+const lens = tilt => { const C = Math.cos(tilt * RAD), S = Math.sin(tilt * RAD), [x0, y0, w, h] = box, cx = x0 + w / 2, cy = y0 + h / 2, k = FOCAL * w;
+  return (side, up) => { const c = Math.cos(up * RAD), x = c * Math.sin(side * RAD), f = c * Math.cos(side * RAD), u = Math.sin(up * RAD), z = f * C + u * S; return z < .12 ? null : [cx + k * x / z, cy - k * (u * C - f * S) / z] } };
+const inside = (p, m = 0) => p && p[0] > m && p[0] < W - m && p[1] > m && p[1] < H - m;
+const arc = (P, up, a, b, step = 2) => { const out = []; for (let x = a; ; x = Math.min(b, x + step)) { out.push(P(x, up)); if (x >= b) return out } };
+
+const LIGHT = "214,217,242", SHADE = "8,10,30";
+/** Lines are light, not paint: thin, a little transparent, with a breath of shade so that they hold on bright ground. */
+function lines(list, alpha = .8, width = 1, color = null) {
+  g.beginPath();
+  for (const pts of list) { let pen = false; for (const p of pts) { if (!p) { pen = false; continue } pen ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); pen = true } }
+  g.globalAlpha = alpha; g.strokeStyle = `rgba(${SHADE},.46)`; g.lineWidth = width + 2; g.stroke();
+  g.strokeStyle = color || `rgb(${LIGHT})`; g.lineWidth = width; g.stroke(); g.globalAlpha = 1;
+}
+function dots(list, alpha, r = 1.3, color = null) {
+  for (const [c, k, a] of [[`rgb(${SHADE})`, r + 1, .3], [color || `rgb(${LIGHT})`, r, 1]]) { g.globalAlpha = alpha * a; g.fillStyle = c; g.beginPath(); for (const p of list) if (p) { g.moveTo(p[0] + k, p[1]); g.arc(p[0], p[1], k, 0, 7) } g.fill() }
+  g.globalAlpha = 1;
+}
+function text(str, p, size = 12, { align = "center", alpha = .9, color = null, tilt = 0, space = .08, weight = 500 } = {}) {
+  if (!p) return;
+  g.save(); g.translate(p[0], p[1]); g.rotate(tilt); g.font = `${weight} ${size}px ${FONT}`; g.letterSpacing = size * space + "px"; g.textAlign = align; g.textBaseline = "middle"; g.globalAlpha = alpha;
+  g.lineJoin = "round"; g.strokeStyle = `rgba(${SHADE},.42)`; g.lineWidth = 3; g.strokeText(str, 0, 0); g.fillStyle = color || `rgb(${LIGHT})`; g.fillText(str, 0, 0); g.restore();
+}
+/** Dusk behind the figures that must be read on any ground. It has no edge, so it never looks like a panel, and it
+ *  never moves, so it is drawn once. */
+function dusk() {
+  const c = $("dusk"), I = lens(0), x = c.getContext("2d");
+  c.width = W / 2; c.height = H / 2; x.scale(.5, .5);
+  const put = ([px, py], rx, ry, a) => {
+    x.save(); x.translate(px, py); x.scale(rx, ry); const f = x.createRadialGradient(0, 0, 0, 0, 0, 1);
+    for (const [q, k] of [[0, 1], [.35, .86], [.6, .5], [.8, .18], [1, 0]]) f.addColorStop(q, `rgba(${SHADE},${a * k})`);
+    x.fillStyle = f; x.fillRect(-1, -1, 2, 2); x.restore();
+  };
+  put([W / 2, 30], 420, 110, .3); put([W - 60, 20], 300, 110, .3); put([80, 30], 340, 120, .26);
+  for (const e of [-1, 1]) { put(I(e * 25.8, -.4), 165, 92, .5); put(I(e * 31, 0), 90, 270, .34) }
+  for (let i = 0; i < 9; i++) { const m = I(-26 + 6.5 * i, -18.6); put([m[0], m[1] - 16], box[2] * .115, 52, .34) }
+  const R = Math.max(40, box[2] * .043) * 1.9; put(I(23.6, -11.6), R, R, .42);
+}
+const slope = (a, b) => a && b ? Math.atan2(b[1] - a[1], b[0] - a[0]) : 0;
+const NAMES = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW" };
+
+/** The compass: on the horizon, or when that is out of sight on the circle around straight down that is in view. */
+function compass(P, v, at, tone, k) {
+  const gap = 3.2, wide = at < -60 ? 180 : 62, c = Math.cos(at * RAD) || .02, px = 1 / c;  // ticks as long on small circles
+  const yaw = v.yaw == null ? null : v.yaw, low = at < -60;
+  const y = (P(0, at) || [0, 0])[1], cut = !low && Math.abs(y - box[1] - box[3] / 2) < 50 ? [19.4, 31] : null;  // room for the figures at the rim
+  const rail = off => low ? [arc(P, at + off, -180, 180, 4)] : (cut ? [[-wide, -cut[1]], [-cut[0], -gap], [gap, cut[0]], [cut[1], wide]] : [[-wide, -gap * px], [gap * px, wide]]).map(([a, b]) => arc(P, at + off, a, b));
+  // Two hairlines, and between them the colour of who flies.
+  lines([...rail(.22), ...rail(-.22)], .8 * k, 1); lines(rail(0), .62 * k, 1.6, tone);
+  if (yaw == null) return;
+  const small = [], mid = [], big = [], step = low ? 5 : 1;
+  for (let d = Math.ceil((yaw - wide) / step) * step; d <= yaw + wide; d += step) {
+    const a = d - yaw, t = turn(d);
+    if (!low && Math.abs(a) < gap * px || cut && Math.abs(a) > cut[0] && Math.abs(a) < cut[1]) continue;
+    if (t % 10 === 0) big.push([P(a, at + .3), P(a, at + (t % 30 ? 1.1 : 1.7))], [P(a, at - .3), P(a, at - (t % 30 ? .6 : 1.1))]); else if (t % 5 === 0) mid.push([P(a, at + .3), P(a, at + .85)]); else small.push([P(a, at + .3), P(a, at + .6)]);
+    if (NAMES[t] != null || t % 30 === 0) {
+      const p = P(a, at + 2.9); if (!inside(p, 14) || p[1] > H - 96 || p[1] < 84 && Math.abs(p[0] - W / 2) < 150) continue;
+      const q = P(a + .5, at + 2.9), named = NAMES[t] != null;
+      text(named ? NAMES[t] : String(t).padStart(3, "0"), p, named ? 15 : 11, { tilt: low ? 0 : slope(p, q), alpha: (named ? .95 : .75) * k });
+    }
+  }
+  lines(small, .6 * k, 1); lines(mid, .75 * k, 1); lines(big, .95 * k, 1.2);
+}
+
+/** Two columns of ticks up and down the sky, one degree each: how far above or below level a place is. */
+function columns(P, tilt, k) {
+  const one = [], five = [], ten = [];
+  for (const side of [-1, 1]) for (let e = -85; e <= 60; e++) {
+    if (e - tilt < -16.5 || e - tilt > 18 || Math.abs(e) < 2 && tilt > -20) continue;
+    const c = Math.cos(e * RAD), a = side * 14 / c, l = (e % 10 === 0 ? 2.3 : e % 5 === 0 ? 1.4 : .75) / c, p = P(a, e), q = P(a + side * l, e);
+    if (!p || !q) continue;
+    (e % 10 === 0 ? ten : e % 5 === 0 ? five : one).push([p, q]);
+    if (e % 10 === 0) text(num(e), P(a + side * 3.5 / c, e), 11, { alpha: .75 * k, tilt: slope(...(side > 0 ? [p, q] : [q, p])) });
+  }
+  lines(one, .55 * k, 1); lines(five, .7 * k, 1); lines(ten, .9 * k, 1.3);
+}
+
+const RINGS = [.5, 1, 2, 5, 10, 20, 50, 100, 200];
+/** Distances on the ground around the spot below the aircraft. Right where the ground is as high as the take-off place. */
+function ground(P, v, tilt, k) {
+  if (!(v.alt > .6)) return;
+  let n = 0;
+  const low = tilt < -65;
+  for (const r of RINGS) {
+    const e = -Math.atan(v.alt / r) / RAD, c = Math.cos(e * RAD);
+    if (e > tilt + 23 || !low && e < tilt - 17 || e > -2.5) continue;
+    const wide = low ? 180 : Math.min(150, 40 / c), d = Math.max(.5, .75 / c), pts = [];
+    for (let a = -wide; a <= wide; a += d) pts.push(P(a, e));
+    dots(pts, (n ? .62 : .75) * k, 1.15);
+    const cross = []; for (let a = -180; a < 180; a += 30) { const p = P(a, e - .6 / Math.max(.3, c)), q = P(a, e + .6 / Math.max(.3, c)); if (a !== 0 || low) cross.push([p, q]) }
+    lines(cross, .7 * k, 1.1);
+    const a = low ? 45 : 9.5 / c, p = P(a, e), q = P(a + 1, e);
+    if (inside(p, 20)) text(`${r} m`, [p[0], p[1] - 11], 12, { tilt: low ? 0 : slope(p, q), alpha: .9 * k }), n++;
+  }
+}
+
+/** Where a place is seen from here: [side, up, distance on the ground]. */
+function toward(v, [e, n, h]) {
+  const de = e - v.xy[0], dn = n - v.xy[1], d = Math.hypot(de, dn);
+  let a = Math.atan2(de, dn) / RAD - v.yaw; a = turn(a + 180) - 180;
+  return [a, Math.atan2(h - v.alt, d) / RAD, d];
+}
+function places(P, v, k, tone) {
+  if (!v.xy || v.yaw == null || v.alt == null) return;
+  // The way it came, as points on the ground below it
+  const here = track.length ? track.map(p => { const [a, u] = toward(v, [p[0], p[1], 0]); return P(a, u) }) : [];
+  dots(here.filter((_, i) => !track[i][3]), .7 * k, 1.8); dots(here.filter((_, i) => track[i][3]), .85 * k, 1.8, TONE.mac);
+  if (!v.flying) return;
+  const [a, u, d] = toward(v, [0, 0, 0]), p = P(a, u), name = `HOME ${num(d, 1)} m`;
+  if (d < 1.5) return;
+  // It stands on the ground where the aircraft took off, as high as the aircraft is now.
+  const r = .5, foot = [], top = Math.abs(a) < 80 ? P(a, 0) : null;
+  if (!inside(p, 20) && !inside(top, 20)) return;
+  for (let q = 0; q <= 360; q += 15) foot.push(P(...toward(v, [r * Math.sin(q * RAD), r * Math.cos(q * RAD), 0]).slice(0, 2)));
+  lines([foot, [p, top]], .95 * k, 1.4, TONE.auto); text(name, inside(top, 20) ? [top[0], top[1] - 34] : [p[0], p[1] - 18], 12, { color: TONE.auto, alpha: k });
+}
+
+/** The aircraft itself: where its nose points (or its belly, when the camera looks down), and how it leans. */
+function craft(P, v, low, tone, k) {
+  if (v.pitch == null || v.roll == null) return;
+  const p = low ? P(0, -90) : P(0, v.pitch);
+  if (!p) return;
+  const f = FOCAL * box[2], x = low ? p[0] - f * Math.tan(v.roll * RAD) : p[0], y = low ? p[1] - f * Math.tan(v.pitch * RAD) : p[1], lean = low ? 0 : v.roll, c = Math.cos(lean * RAD), n = Math.sin(lean * RAD), at = (a, b) => [x + a * c - b * n, y + a * n + b * c];
+  lines([[at(-40, 0), at(-15, 0), at(-10, 6)], [at(40, 0), at(15, 0), at(10, 6)]], .95 * k, 1.8, tone);
+  lines([[at(-46, 0), at(-54, 0)], [at(46, 0), at(54, 0)], [at(0, -9), at(0, -14)]], .7 * k, 1);
+}
+
+/** Where it goes, and in the MacBook's colour where it is asked to go. */
+function motion(P, v, low) {
+  const c = v.engaged && v.cmd, put = (f, r, u) => { const d = Math.hypot(f, r); return low ? P(Math.atan2(r, f) / RAD, -90 + Math.min(16, 8 + d * 6)) : Math.abs(Math.atan2(r, f)) < 1.3 ? P(Math.atan2(r, f) / RAD, Math.atan2(u, d) / RAD) : null };
+  if (v.speed > .25 && v.yaw != null) {
+    const h = v.yaw * RAD, p = put(v.ahead, v.ve * Math.cos(h) - v.vn * Math.sin(h), -(v.vd || 0));
+    if (inside(p, 10)) lines([Array.from({ length: 25 }, (_, i) => [p[0] + 9 * Math.cos(i * 15 * RAD), p[1] + 9 * Math.sin(i * 15 * RAD)]), [[p[0] - 9, p[1]], [p[0] - 17, p[1]]], [[p[0] + 9, p[1]], [p[0] + 17, p[1]]]], .95, 1.5);
+  }
+  if (!c) return;
+  if (Math.hypot(c[0], c[1]) > .02) { const p = put(c[0], c[1], c[2]); if (inside(p, 10)) lines([[[p[0], p[1] - 15], [p[0] + 15, p[1]], [p[0], p[1] + 15], [p[0] - 15, p[1]], [p[0], p[1] - 15]]], .95, 1.6, TONE.mac) }
+}
+
+/** A turn asked for: along the compass, as far as the nose will get in a second. */
+function turning(P, v, at) {
+  const y = v.engaged && v.cmd && v.cmd[3];
+  if (!y || Math.abs(y) < .5) return;
+  const e = Math.sign(y), k = at < -60 ? 3 : 1, a = e * 3.4 * k, z = a + y * k, up = at - 1.5, l = [];
+  for (let i = 0; i <= 12; i++) l.push(P(a + (z - a) * i / 12, up));
+  lines([l, [P(z - e * 1.1 * k, up + .8), P(z, up), P(z - e * 1.1 * k, up - .8)]], .95, 2.2, TONE.mac);
+}
+
+function found(v, P) {
+  if (!v.seen) return;
+  const [x, y, d] = v.seen.at, [x0, y0, w, h] = box, px = x0 + w / 2 + x * w, py = y0 + h / 2 + y * w, r = Math.max(14, d * w * .58);
+  const part = (a, b, q) => Array.from({ length: 13 }, (_, i) => { const t = (a + (b - a) * i / 12) * RAD; return [px + q * Math.cos(t), py + q * Math.sin(t)] });
+  lines([0, 90, 180, 270].flatMap(a => [part(a + 22, a + 68, r), part(a + 38, a + 52, r + 6)]), .95, 1.8, TONE.seen);
+  const e = px > W * .7 ? -1 : 1, sx = px + e * r * .76, sy = py - r * .76;
+  lines([[[sx, sy], [sx + e * 26, sy - 26]]], .8, 1, TONE.seen); text(v.seen.what, [sx + e * 32, sy - 32], 15, { align: e > 0 ? "left" : "right", color: TONE.seen, alpha: 1 });
+}
+
+// What has no place of its own hangs at the rim of the view, bent like everything else.
+
+function rim(I, side, value, per, step, digits, unit, name, rate, want, under) {
+  const at = side * 30, span = 11.5, small = [], mid = [], big = [];
+  if (value != null) for (let i = Math.max(0, Math.ceil((value - span / per) / step)); i * step <= value + span / per; i++) {
+    const a = +(i * step).toFixed(2), e = (a - value) * per, whole = a % 1 === 0, half = a * 2 % 1 === 0, k = Math.abs(e);
+    (whole ? big : half ? mid : small).push([I(at, e), I(at + side * (whole ? 1.5 : half ? 1 : .6), e)]);
+    if (whole && k > 2.6 && k < span - .5) text(String(a), I(at + side * 2.6, e), 11, { alpha: .7 });
+  }
+  lines(small, .65); lines(mid, .8); lines(big, .95, 1.3);
+  if (value != null && value * per < span) lines([[I(at - side * .8, -value * per), I(at + side * 3, -value * per)]], .9, 1.6);
+  const c = I(at - side * .6, 0), p = I(at - side * 1.2, 0);
+  lines([[I(at - side * .3, 0), I(at - side * 1.1, .55)], [I(at - side * .3, 0), I(at - side * 1.1, -.55)]], .95, 1.6);
+  if (rate) lines([[I(at - side * .3, 0), I(at - side * .3, Math.max(-span, Math.min(span, rate * per)))]], .95, 2.6);
+  if (want != null) { const q = I(at - side * .3, Math.max(-span, Math.min(span, want * per))); lines([[[q[0] - 7, q[1]], [q[0] + 7, q[1]]]], .95, 2.6, TONE.mac) }
+  const x = p[0] - side * 10, y = c[1], align = side > 0 ? "right" : "left";
+  text(num(value, digits), [x - (side > 0 ? 22 : 0), y], 29, { align, alpha: 1, space: .01 });
+  g.font = `500 29px ${FONT}`; g.letterSpacing = ".29px"; const w = g.measureText(num(value, digits)).width;
+  text(unit, [side > 0 ? x : x + w + 6, y + 5], 12, { align, alpha: .85 }); text(name, [x, y - 26], 10.5, { align, alpha: .8 });
+  under.forEach(([t, color], i) => text(t, [x, y + 26 + i * 17], 12, { align, color, alpha: .95 }));
+}
+
+/** One line along the bottom of the sphere; the batteries and the link fill their stretch of it. */
+function foot(I, v) {
+  const up = -18.6, n = CELLS.length, wide = 52 / n, names = box[2] > 1180;
+  g.font = `500 17px ${FONT}`; g.letterSpacing = ".34px";
+  lines([arc(I, up, -26, 26, 1)], .6, 1);
+  CELLS.forEach(([k, name, unit, level, digits], i) => {
+    const a = -26 + i * wide, l = v[k] == null || !level ? "" : level(v[k]), color = l === "bad" ? TONE.lost : l ? TONE.slow : null, p = I(a, up), tilt = slope(p, I(a + 1, up)), at = (x, y) => [p[0] + x * Math.cos(tilt) + y * Math.sin(tilt), p[1] + x * Math.sin(tilt) - y * Math.cos(tilt)];
+    lines([[at(0, 6), at(0, -4)]], .85, 1.1);
+    if (unit === "%" && v[k] != null) lines([arc(I, up, a + .15, a + .15 + (wide - .9) * Math.min(100, v[k]) / 100, .5)], .95, 2.6, color);
+    const t = num(v[k], digits); g.font = `500 17px ${FONT}`; g.letterSpacing = ".34px"; const w = g.measureText(t).width;
+    text(t, at(5, 15), 17, { align: "left", alpha: 1, tilt, color, space: .02 }); text(unit, at(9 + w, 13), 10.5, { align: "left", alpha: .85, tilt, color });
+    text(names ? name : SHORT[k], at(5, 32), 9.5, { align: "left", alpha: .82, tilt, color });
+  });
+}
+
+/** From above, the way ahead up: the take-off place, the way flown, north. Open in the middle like a ring in the air. */
+function around(I, v) {
+  const c = I(23.6, -11.6), R = Math.max(40, box[2] * .043);
+  if (!c || !v.xy || v.yaw == null || !v.flying) return;
+  const spot = (a, r) => [c[0] + r * Math.sin(a * RAD), c[1] - r * Math.cos(a * RAD)], d = Math.hypot(...v.xy), far = track.reduce((m, p) => Math.max(m, Math.hypot(p[0] - v.xy[0], p[1] - v.xy[1])), d);
+  const span = [5, 10, 20, 50, 100, 200, 500].find(x => x >= far * 1.05) || 1000, k = R / span;
+  const put = ([e, n]) => { const a = Math.atan2(e - v.xy[0], n - v.xy[1]) / RAD - v.yaw, r = Math.hypot(e - v.xy[0], n - v.xy[1]) * k; return spot(a, r) };
+  lines(Array.from({ length: 36 }, (_, i) => [spot(i * 10 - v.yaw, R), spot(i * 10 - v.yaw, R + (i % 9 ? 4 : 8))]), .8, 1.1); dots(Array.from({ length: 24 }, (_, i) => spot(i * 15, R / 2)), .4, .9);
+  text("N", spot(-v.yaw, R + 16), 11); text(`${span} m`, [c[0] + R * .9, c[1] + R + 9], 10.5, { align: "left", alpha: .75 });
+  if (track.length > 1) lines([track.map(put)], .75, 1.1);
+  const h = put([0, 0]); lines([[[h[0], h[1] - 5], [h[0] + 5, h[1]], [h[0], h[1] + 5], [h[0] - 5, h[1]], [h[0], h[1] - 5]]], 1, 1.5, TONE.auto);
+  lines([[[c[0] - 5, c[1] + 5], [c[0], c[1] - 7], [c[0] + 5, c[1] + 5]]], 1, 1.6); text(`HOME ${num(d, 1)} m`, [c[0], c[1] - R - 27], 11, { color: TONE.auto, alpha: 1 });
+}
+
+let detail = false, due = false, seenBy = 0;
+function scene(t, v, state) {
+  const c = $("scene"), r = devicePixelRatio || 1;
+  if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r) }
+  g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = "round"; g.lineCap = "butt";
+  const tone = TONE[state], I = lens(0);
+  // Only lines that belong to what is seen are laid into it: with a fresh picture, a known angle, and the camera at rest.
+  const sure = t.video && v.gimbal != null && !v.detour && v.delay != null && v.delay <= 400 && v.gimbal_roll != null && Math.abs(v.gimbal_roll) <= 1, k = !sure ? 0 : t.now - tilted < 350 ? .12 : 1;
+  if (k) {
+    const P = lens(v.gimbal), low = v.gimbal < -65, at = v.gimbal > -19 ? 0 : Math.max(-75.5, v.gimbal + 14);
+    if (!low && !detail) columns(P, v.gimbal, k);
+    if (!detail) ground(P, v, v.gimbal, k); places(P, v, k, tone); compass(P, v, at, tone, k); if (k === 1) { motion(P, v, low); turning(P, v, at) } craft(P, v, low, tone, k);
+    if (v.yaw != null) text(`${String(Math.round(turn(v.yaw)) % 360).padStart(3, "0")}°`, P(0, at ? at - 2.6 : 3.2), 17, { alpha: .95 * k, space: .04 });
+    if (!at) { text("LEVEL ±1°", P(-18.9, -1.7), 9.5, { alpha: .75 * k, align: "left" }); lines([[P(0, 6.2), P(0, 9.6)], [P(0, 10.4), P(0, 13.8)]], .55 * k, 1) }
+  } else if (v.yaw != null) text(`HEADING ${String(Math.round(turn(v.yaw)) % 360).padStart(3, "0")}°`, [W / 2, H * .3], 15);
+  if (t.video) found(v);
+  const cmd = v.engaged && v.cmd, up = v.vd == null ? null : -v.vd, side = [], rise = [[up == null ? "–" : `${up > .05 ? "UP" : up < -.05 ? "DOWN" : "LEVEL"} ${Math.abs(up) > .05 ? num(Math.abs(up), 1) + " m/s" : ""}`.trim()]];
+  if (v.engaged && !cmd) side.push(["NO COMMAND", TONE.mac]);
+  if (cmd) {
+    if (Math.abs(cmd[0]) > .02) side.push([`${cmd[0] > 0 ? "FORWARD" : "BACK"} ${num(Math.abs(cmd[0]), 1)}`, TONE.mac]);
+    if (Math.abs(cmd[1]) > .02) side.push([`${cmd[1] > 0 ? "RIGHT" : "LEFT"} ${num(Math.abs(cmd[1]), 1)}`, TONE.mac]);
+    if (Math.abs(cmd[3]) > .5) side.push([`TURN ${cmd[3] > 0 ? "RIGHT" : "LEFT"} ${num(Math.abs(cmd[3]))}°/s`, TONE.mac]);
+    if (Math.abs(cmd[2]) > .02) rise.push([`${cmd[2] > 0 ? "UP" : "DOWN"} ${num(Math.abs(cmd[2]), 1)}`, TONE.mac]); else if (!side.length) side.push(["HOLD", TONE.mac]);
+  }
+  rim(I, -1, v.speed, 3, .1, 1, "m/s", "GROUND SPEED", 0, cmd && Math.hypot(cmd[0], cmd[1]) > .02 && v.speed != null ? Math.hypot(cmd[0], cmd[1]) - v.speed : null, side);
+  rim(I, 1, v.alt, 2, .25, 1, "m", "ABOVE TAKE-OFF", Math.abs(up) > .05 ? up : 0, cmd && Math.abs(cmd[2]) > .02 ? cmd[2] : null, rise);
+  if (!detail) around(I, v);
+  foot(I, v);
+}
+
+function layout() {
+  W = innerWidth; H = innerHeight;
+  const c = $("video"), ar = c.width / c.height, w = Math.min(W, H * ar), h = w / ar;
+  box = [(W - w) / 2, (H - h) / 2, w, h];  // the whole picture, never cropped or stretched; what is left over takes its colours
+  // Where the picture ends inside the window it goes over into its own colours without a seam.
+  const m = (a, b) => `linear-gradient(${a}, transparent, #000 ${b}px, #000 calc(100% - ${b}px), transparent)`;
+  c.style.maskImage = H - h > 2 ? m("to bottom", 36) : W - w > 2 ? m("to right", 36) : "none";
+  Object.assign(c.style, { left: box[0] + "px", top: box[1] + "px", width: w + "px", height: h + "px" });
+  dusk();
+}
+
+function trace(id, low, high, sets) {
+  const c = $(id), r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, x = c.getContext("2d"), now = performance.now(), right = w - 34;
+  c.width = w * r; c.height = h * r; x.setTransform(r, 0, 0, r, 0, 0); x.font = `500 11px ${FONT}`; x.textAlign = "right"; x.textBaseline = "middle";
+  for (const p of hist) for (const [k] of sets) if (p[k] != null) { low = Math.min(low, p[k]); high = Math.max(high, p[k]) }
+  const Y = a => h - 10 - (a - low) / (high - low) * (h - 20), X = t => right - (now - t) / 60000 * right;
+  for (const a of [low, high]) { x.strokeStyle = `rgba(${LIGHT},.25)`; x.beginPath(); x.moveTo(0, Y(a)); x.lineTo(right, Y(a)); x.stroke(); x.fillStyle = `rgba(${LIGHT},.8)`; x.fillText(num(a, high > 50 ? 0 : 1), w, Y(a)) }
+  for (const [k, color] of sets) { x.strokeStyle = color; x.lineWidth = 1.4; x.beginPath(); let last = null; for (const p of hist) { if (p[k] != null) last != null && p.at - last < OLD ? x.lineTo(X(p.at), Y(p[k])) : x.moveTo(X(p.at), Y(p[k])); last = p[k] == null ? null : p.at } x.stroke() }
+}
+
+// Draws when something arrived, and four times a second for the ages; not with every refresh of the screen.
+function draw() {
+  due = false;
+  const t = truth(), v = t.plane ? s : {};
+  scene(t, v, words(t, v));
+  if (detail) { trace("trace-height", 0, 3, [["alt", `rgb(${LIGHT})`]]); trace("trace-speed", -.5, .5, [["ahead", `rgb(${LIGHT})`], ["cmd", TONE.mac]]); trace("trace-late", 0, 200, [["late", `rgb(${LIGHT})`]]) }
+}
+const soon = () => { if (!due) { due = true; requestAnimationFrame(draw) } };
+setInterval(soon, 250);
+addEventListener("resize", () => { layout(); soon() });
+
+// The pictures. Read by hand instead of with <img>: an <img> says neither when its last picture came nor that they
+// stopped, and shows each one only when the next begins to arrive.
+let next = null, busy = false, count = 0;
+async function show(jpeg) {
+  next = jpeg;
+  if (busy) return;  // of the waiting ones only the newest counts
+  busy = true;
+  while (next) {
+    const blob = new Blob([next], { type: "image/jpeg" }), c = $("video");
+    next = null;
+    try {
+      const im = await createImageBitmap(blob);
+      if (c.width !== im.width || c.height !== im.height) { c.width = im.width; c.height = im.height; layout() }
+      c.getContext("2d", { alpha: false }).drawImage(im, 0, 0);
+      if (box[2] < W - 1 || box[3] < H - 1) if (count++ % 6 === 0) $("far").getContext("2d", { alpha: false }).drawImage(im, 0, 0, 48, 27);
+      im.close();
+      if (performance.now() - shown > OLD) soon();
+      shown = performance.now();
+    } catch { }  // a broken picture is no picture
+  }
+  busy = false;
+}
+async function watch() {
+  for (;;) {
+    const stop = new AbortController(), began = performance.now();
+    // Pictures reach the hub but not this page: ask again.
+    const look = setInterval(() => { const now = performance.now(); if (pulse && now - beat < OLD && pulse.video_age != null && pulse.video_age < 1 && now - Math.max(shown, began) > 3000) stop.abort() }, 1000);
+    try {
+      const body = (await fetch("/video", { signal: stop.signal })).body.getReader(), decoder = new TextDecoder();
+      let have = new Uint8Array(0);
+      for (;;) {
+        const { done, value } = await body.read();
+        if (done) break;
+        const all = new Uint8Array(have.length + value.length);
+        all.set(have); all.set(value, have.length); have = all;
+        let newest = null;
+        for (;;) {
+          const head = decoder.decode(have.subarray(0, 200)), end = head.indexOf("\r\n\r\n"), size = +(/Content-Length: (\d+)/.exec(head) || [])[1];
+          if (end < 0 || !(have.length >= end + 4 + size + 2)) break;
+          newest = have.slice(end + 4, end + 4 + size); have = have.slice(end + 6 + size);
+        }
+        if (newest) show(newest);
+      }
+    } catch { }
+    clearInterval(look);
+    await new Promise(r => setTimeout(r, 500));
+  }
+}
+
+function toggle() { detail = !detail; $("detail").hidden = !detail; $("open").setAttribute("aria-expanded", detail); soon() }
+$("open").onclick = toggle;
+addEventListener("keydown", e => { if (e.key === "d" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) toggle() });
+$("rec").onclick = () => {
+  const on = !(pulse && pulse.rec.seconds != null);
+  asked = { on, cut: !on && !!(s && s.motors), at: performance.now() }; soon();
+  fetch("/record/" + (on ? "on" : "off"), { method: "POST" }).catch(() => { });
+};
+const feed = new EventSource("/events");
+feed.onmessage = m => {
+  const d = JSON.parse(m.data);
+  if (d.pulse) { pulse = d.pulse; beat = performance.now() } else if (d.event) event(d.event); else if (d.link) telemetry(d);
+  soon();
+};
+feed.onopen = () => { $("log").textContent = ""; tookOver = "" };
+layout(); watch(); draw();
+</script>
+</html>

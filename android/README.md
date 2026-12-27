@@ -1,0 +1,44 @@
+# The app
+
+Runs on the phone that is plugged into the RC-N2. It sends the live picture and the telemetry to a computer and, when a person allows it, flies what the computer asks for, within limits.
+
+**State:** the code has flown a Mini 4 Pro (take-off, hover, landing) and its simulator (missions, return) inside DJI's sample app. This app on its own builds and passes its tests, but **has not been run with an aircraft yet**. Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only. The text on its screen is Japanese.
+
+## Build
+
+DJI binds an app key to one application id. Make an app at [developer.dji.com](https://developer.dji.com/) with an id of your own, then
+
+```sh
+DJI_APP_KEY=... DJI_APPLICATION_ID=your.id ./build.sh        # prints the path of the APK
+```
+
+Keep the key out of the repository. It is readable in the APK, so do not hand that around either. The phone needs the internet once, for the registration with DJI.
+
+## Start
+
+```sh
+export HITL_TOKEN=$(openssl rand -hex 16)          # a secret between the phone and the computer; keep it
+ADB_SERIAL=... DJI_APPLICATION_ID=your.id ../hub/phone.sh read
+```
+
+The app has to be on the screen, unlocked, at that moment. After that a foreground service keeps the link going, and the buttons on the screen can start it again without adb. The presets are in `Preset.kt`:
+
+| | the computer may |
+|---|---|
+| `read` | look |
+| `sim` | fly in the aircraft's own simulator, after `phone.sh sim_start` |
+| `garden`, `field` | fly for real, slowly and close by; with `field`, chosen on the phone's own screen, also a small mission |
+
+## What keeps it safe
+
+All of this runs on the phone, so it does not need the computer or the network.
+
+- Take-off is refused unless the simulator is running, or, for a real flight, when it has been used: restart the aircraft and the app after it.
+- A velocity lasts 0.4 s. After that the aircraft stops; after 3 s without one the sticks go back to the remote.
+- A push on any stick of the remote, or a change of its flight mode switch, ends the computer's control. Only a person at the phone, or adb, brings it back.
+- Speeds are clamped. At the ceiling, the floor and the radius only the way back is open. The radius is measured from where the computer took the sticks.
+- Take-off, landing, return and missions are the aircraft's own functions. The limits above do not apply to them. A mission is read and checked before it starts (`MissionCheck.kt`).
+
+The presets fit one place and one set of rules. **Check them against yours before you fly.**
+
+The link is plain TCP on port 47101 with the token in clear. Use it on a network you trust. The log on the phone (`files/LOG/link.log`) names flight events, without coordinates.

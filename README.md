@@ -2,6 +2,8 @@
 
 Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundControl displays it.
 
+An independent project. It is not made, approved or supported by DJI, MAVLink, Dronecode or QGroundControl; their names only say what it works with.
+
 **Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record, tilt the camera, and upload and fly a mission. Settings are always refused.
 
 **Commands have been tried with made-up aircraft and in the simulator of a real one, never in a real flight.**
@@ -10,7 +12,13 @@ Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundCont
 Mini 4 Pro <-> RC-N2 <-> Android app (MSDK V5) <-> hub.py <-> dji-mini4pro-mavlink2 <-> QGroundControl
 ```
 
-The app and `hub.py` live in the `hitl/mac-link` branch of a fork of DJI's Mobile-SDK-Android-V5. All control and safety logic stays there.
+| directory | runs on | what it is |
+|---|---|---|
+| [android/](android/README.md) | the phone on the remote controller | reads and commands the aircraft through DJI's Mobile SDK. The limits, and the stop when the computer falls silent, are here |
+| [hub/](hub/README.md) | the computer | holds the one connection to the phone, shows a dashboard in the browser, records |
+| `src/` | the computer | this bridge: MAVLink on one side, the hub on the other |
+
+**You fly at your own risk.** Keep the remote controller in your hands, know its pause button, try everything in the aircraft's simulator first, and follow the law of the place. DJI's own app does not run at the same time.
 
 ## Use
 
@@ -23,6 +31,8 @@ HITL_TOKEN=... uv run dji-mini4pro-mavlink2 --hub 127.0.0.1:47102 --takeoff-amsl
 
 QGroundControl on the same computer finds it by itself (UDP 14550). For another computer: `--to HOST:14550`. MAVLink itself is not encrypted and carries the position, so keep it on a network you trust.
 
+With an aircraft: build and install the app ([android/](android/README.md)), start the hub ([hub/](hub/README.md)), then the third line.
+
 `--takeoff-amsl` is the height of the take-off point above sea level, read from a map. Without it no position is sent, because MAVLink positions need one and DJI's own value cannot be used (see [MAVLINK_COMPATIBILITY.md](MAVLINK_COMPATIBILITY.md)).
 
 ### Commands
@@ -31,7 +41,7 @@ QGroundControl on the same computer finds it by itself (UDP 14550). For another 
 HITL_TOKEN=... uv run dji-mini4pro-mavlink2 --hub 127.0.0.1:47102 --takeoff-amsl 40 --commands
 ```
 
-QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/mini4pro.json](qgc/mini4pro.json) to `Documents/QGroundControl/MavlinkActions/` and choose it under Application Settings, Fly View, MAVLink Actions. The buttons are then under "Actions" in the Fly View.
+QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/mini4pro.json](qgc/mini4pro.json) to `Documents/QGroundControl/MavlinkActions/` and choose it under the Q in the corner, Settings, Fly View, MAVLink Actions. A file copied while QGroundControl runs shows after a restart. The buttons are then under "Actions" in the Fly View.
 
 - **A click is a command.** QGroundControl asks no "are you sure" for these buttons. So take-off needs "Take control" first; that lasts a minute on the ground and until landing in the air. Landing, return and stop act at the first click while control is held.
 - **The remote controller comes first.** Its pause button is the way to stop the aircraft, not a button on a screen. After a takeover the phone refuses everything until it is unlocked there.
@@ -72,10 +82,10 @@ With `--commands` QGroundControl's own camera panel takes photos, changes betwee
 | `sources.py` | phone, the pilot's seat at the hub, recording, mocks |
 | `mavlink_common.py` | generated, do not edit |
 
-Tests: `uv run pytest`. They talk to the bridge with pymavlink, not with the generated codec.
+Tests: `uv run pytest`. They talk to the bridge with pymavlink, not with the generated codec. The app has its own: `./gradlew :app:testDebugUnitTest` in `android/`.
 
 `mavlink_common.py` comes from `common.xml` of [mavlink/mavlink](https://github.com/mavlink/mavlink) 4e2d89b8 (2026-12-02), wire protocol 2.0, by pymavlink's mavgen. It is generated here because pymavlink 2.4.50 lacks AVAILABLE_MODES and CURRENT_MODE in its `common` dialect.
 
 ## Licence
 
-MIT. The output of the MAVLink generator is MIT licensed as well.
+MIT. The output of the MAVLink generator is MIT licensed as well. Parts of others: [THIRD_PARTY.md](THIRD_PARTY.md). DJI's Mobile SDK is not in this repository; Gradle fetches it, and it is under [DJI's own licence](https://developer.dji.com/policies/eula/).

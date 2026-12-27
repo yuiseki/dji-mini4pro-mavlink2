@@ -3,3 +3,12 @@ __pycache__/
 *.tlog
 dist/
 .pytest_cache/
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+*.apk
+*.jks
+*.keystore
+.env
+recordings/
