@@ -239,6 +239,8 @@ class MockAircraft(Mock):
                 self.mode, self.state = "GPS_ATTI", "INTERRUPTED"
             elif name == "mission_resume" and self.state == "INTERRUPTED":
                 self.mode, self.state = "NAVI_GO", "EXECUTING"
+            elif name == "mission_stop":
+                self.mode, self.state, self.motors = "GPS_ATTI", "READY", self.up > 0
             elif name in ("land", "home"):
                 self.mode, self.state = "AUTO_LANDING" if name == "land" else "GO_HOME", "READY"
             elif name == "photo" and not self.video:

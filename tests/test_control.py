@@ -282,3 +282,78 @@ def test_guided_enable_takes_only_yes_or_no(rig):
     assert rig.send(ALLOW, 1) == [OK]
     assert rig.send(ALLOW, 0) == [OK]
     assert not rig.seat.alive
+
+
+class Planned(Rig):
+    """With a mission on board."""
+
+    def __init__(self):
+        super().__init__()
+        from test_plan import DRONETM
+
+        from mini4pro_mavlink.mission import Mission
+        from mini4pro_mavlink.plan import Limits, compile_plan
+        self.sent = []
+        self.control.mission = self.mission = Mission(self.sent.append, lambda text, bad: self.said.append(text), Limits(), lambda: self.t)
+        self.mission.items, self.mission.plan = DRONETM, compile_plan(DRONETM, Limits())
+        self.seat.file = lambda name, data: self.seat.action("file")
+        self.send(ALLOW, 1)
+
+
+START = m.MAV_CMD_MISSION_START
+
+
+def test_a_mission_is_handed_over_and_then_started():
+    r = Planned()
+    assert r.send(START) == [WAIT]
+    assert r.seat.asked == ["file"]
+    r.pass_(2)
+    r.answer()
+    r.pass_(0.2)
+    assert r.seat.asked == ["file", "mission_start"]
+    r.answer()
+    assert {x for _, x in r.pass_(1)} == {WAIT}
+    assert r.pass_(0.2, AreMotorsOn=True, FCFlightMode="AUTO_TAKE_OFF")[-1] == (START, OK)
+
+
+def test_stop_while_the_mission_is_handed_over_means_no_take_off():
+    r = Planned()
+    r.send(START)
+    assert r.send(PAUSE, 0) == [OK]
+    assert (START, m.MAV_RESULT_CANCELLED, GCS) in r.acks
+    r.answer()
+    r.pass_(5)
+    assert r.seat.asked == ["file"]
+
+
+def test_stop_between_the_order_and_the_motors():
+    r = Planned()
+    r.send(START)
+    r.answer()
+    r.pass_(0.2)
+    assert r.send(PAUSE, 0) == [WAIT]
+    assert r.seat.asked[-1] == "mission_stop"
+    r.answer()
+    assert r.pass_(0.2)[-1] == (PAUSE, OK)
+    r = Rig()
+    r.send(ALLOW, 1)
+    r.send(TAKEOFF)
+    assert r.send(PAUSE, 0) == [WAIT]
+    assert r.seat.asked == ["takeoff", "cancel"]
+
+
+def test_a_mission_the_aircraft_does_not_take():
+    r = Planned()
+    r.send(START)
+    r.answer("the aircraft does not take the mission")
+    assert r.pass_(0.2) == [(START, FAILED)]
+    assert r.seat.asked == ["file"]
+
+
+def test_no_mission_in_video_mode_or_far_away():
+    r = Planned()
+    r.v["CameraWorkMode"] = "RECORD_VIDEO"
+    assert r.send(START) == [LATER]
+    r.v.update(CameraWorkMode="SHOOT_PHOTO", HomeLocation={"latitude": 35.37, "longitude": 138.7274})
+    assert r.send(START) == [LATER]
+    assert r.seat.asked == []

@@ -78,6 +78,11 @@ class Control:
         if why:
             self.say(why, result != ACCEPTED)
         if result == WAIT:
+            before = self.pending and self.pending.command
+            if command == PAUSE and before == START and self.pending.next:
+                # Still being handed over: without the second step nothing starts.
+                self._end(m.MAV_RESULT_CANCELLED)
+                return self.ack(command, ACCEPTED, by)
             if self.pending:
                 # Not a failure: QGroundControl would put a dialog over its buttons, the one for landing too.
                 self._end(m.MAV_RESULT_CANCELLED)
@@ -85,8 +90,10 @@ class Control:
             if command == START:
                 seq, next_ = self.seat.file("mission.kmz", kmz(self.mission.plan, state.home)), "mission_start"
             else:
-                flying = state.mode in MISSION or command == PAUSE and p[0] == 1
-                seq, next_ = self.seat.action("mission_resume" if p[0] == 1 and command == PAUSE else "mission_pause" if flying and command == PAUSE else ACTION[command]), None
+                action, next_ = ACTION[command], None
+                if command == PAUSE:
+                    action = "mission_resume" if p[0] == 1 else "mission_pause" if state.mode in MISSION else "mission_stop" if before == START else "cancel"
+                seq = self.seat.action(action)
             self.pending = Pending(command, by, seq, now, now, next=next_, goal=MISSION if command == PAUSE and p[0] == 1 else None)
         self.ack(command, result, by)
 
@@ -131,7 +138,8 @@ class Control:
                    else "Battery unknown" if state.battery is None else f"Battery below {MIN_BATTERY} %" if state.battery < MIN_BATTERY else None if command != START
                    else "The camera is in video mode" if self.mission.plan.photos and state.camera_video else self.mission.plan.start_error(state.home))
             return (LATER, why) if why else (WAIT, None)
-        if not flying:
+        begins = self.pending and self.pending.command in (TAKEOFF, START)  # the motors may turn any moment
+        if not flying and not (command == PAUSE and p[0] == 0 and begins):
             return LATER, "Not flying"
         if command == PAUSE and p[0] == 1 and not (self.mission and self.mission.busy and self.mission.paused):
             return LATER, "No paused mission"
