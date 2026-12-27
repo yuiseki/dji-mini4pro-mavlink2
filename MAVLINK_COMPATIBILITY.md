@@ -125,9 +125,13 @@ DroneTM's own KMZ was refused by the aircraft at upload (GENERATE_MISSION_FILE_F
 | DO_CHANGE_SPEED | the speed from then on (3 m/s before) | above 10 m/s |
 | DO_MOUNT_CONTROL | tilt at the point | roll and yaw, outside -90 to 20 |
 | DO_DIGICAM_CONTROL (shoot), IMAGE_START_CAPTURE with one photo | a photo at the point | series, zoom, focus |
+| DO_SET_CAM_TRIGG_DIST (QGC's Survey) | places to stop and take a photo, each so many metres along the way, and one at the start and end when asked for | below 1 m |
+| SET_CAMERA_MODE to photo | nothing; the camera has to be in photo mode at the start | video, survey |
 | NAV_RETURN_TO_LAUNCH, last | the aircraft's own return, at its own return height | |
 
-Everything else is UNSUPPORTED, among it DO_SET_CAM_TRIGG_DIST: **QGC's own Survey uses that unless "hover and capture" is chosen**. Without a return at the end the aircraft hovers at the last point. When the remote is lost it goes back home.
+Everything else is UNSUPPORTED. Without a return at the end the aircraft hovers at the last point. When the remote is lost it goes back home.
+
+A survey made and uploaded in QGC v5.1.5 flew with the mock (4 photos). The aircraft stops for every photo, where the plan means it to fly on: whether a Mini 4 Pro takes photos by distance in passing is not known. That also makes a survey longer than QGC says, and more than 200 points are refused; the real limit of the aircraft is not known.
 
 | protocol | |
 |---|---|

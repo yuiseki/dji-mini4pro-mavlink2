@@ -47,6 +47,7 @@ class Point:
     hold: float = 0
     tilt: float | None = None
     photos: int = 0
+    made: bool = False  # not in the plan: a place to take a photo on the way to `seq`
 
 
 class Refused(Exception):
@@ -87,6 +88,7 @@ def compile_plan(items: list[Item], limits: Limits) -> Plan:
     planned = (first.x, first.y) if math.isfinite(first.x) and math.isfinite(first.y) and (first.x or first.y) else None
     points: list[Point] = []
     speed, home = None, False
+    every, since = 0.0, 0.0  # a photo every so many metres, and how many since the last
     for seq, i in enumerate(items):
         no = lambda result, why: Refused(result, why, seq)
         c, p = i.command, i.p
@@ -118,7 +120,10 @@ def compile_plan(items: list[Item], limits: Limits) -> Plan:
             q = points[-1]
             if q.latitude is not None and metres((q.latitude, q.longitude), here) < 0.5 and abs(q.height - i.z) < 0.5:
                 raise no(m.MAV_MISSION_INVALID_PARAM5_X, "same place as the one before")
-            points.append(Point(seq, *here, i.z, 0 if speed is None else speed, p[0]))
+            to = Point(seq, *here, i.z, 0 if speed is None else speed, p[0])
+            if every:
+                since = _photos_on_the_way(points, to, every, since)
+            points.append(to)
             if len(points) > MAX_POINTS:
                 raise Refused(m.MAV_MISSION_NO_SPACE, f"More than {MAX_POINTS} points")
         elif c == m.MAV_CMD_DO_CHANGE_SPEED:
@@ -141,6 +146,15 @@ def compile_plan(items: list[Item], limits: Limits) -> Plan:
             if p[2] != 1:
                 raise no(m.MAV_MISSION_INVALID_PARAM3, "only a single photo")
             points[-1].photos += 1
+        elif c == m.MAV_CMD_DO_SET_CAM_TRIGG_DIST:
+            if p[0] != 0 and not 1 <= p[0] <= 1000:
+                raise no(m.MAV_MISSION_INVALID_PARAM1, "photo distance, allowed 1 to 1000 m")
+            if p[2] == 1:
+                points[-1].photos = max(1, points[-1].photos)
+            every, since = p[0], 0.0
+        elif c == m.MAV_CMD_SET_CAMERA_MODE:
+            if p[1] != m.CAMERA_MODE_IMAGE:
+                raise no(m.MAV_MISSION_INVALID_PARAM2, "only the photo mode")
         elif c == m.MAV_CMD_NAV_RETURN_TO_LAUNCH:
             home = True
         else:
@@ -151,6 +165,27 @@ def compile_plan(items: list[Item], limits: Limits) -> Plan:
     for p in points:
         p.speed = p.speed or DEFAULT_SPEED
     return Plan(points, home, planned)
+
+
+def _photos_on_the_way(points: list[Point], to: Point, every: float, since: float) -> float:
+    """Photos by distance as places to stop, since it is not known whether this aircraft can take them in
+    passing. Adds them to `points`; returns the metres flown since the last one."""
+    a = points[-1]
+    if a.latitude is None:
+        return 0.0
+    long = metres((a.latitude, a.longitude), (to.latitude, to.longitude))
+    at = every - since
+    while at <= long + 0.5:
+        if at > long - 0.5:
+            to.photos = 1  # as good as there
+        elif at < 0.5:
+            a.photos = max(1, a.photos)
+        else:
+            k = at / long
+            points.append(Point(to.seq, a.latitude + (to.latitude - a.latitude) * k, a.longitude + (to.longitude - a.longitude) * k,
+                                a.height + (to.height - a.height) * k, to.speed, photos=1, made=True))
+        at += every
+    return long - (at - every)  # below zero when the next one is that much farther
 
 
 # The file

@@ -105,6 +105,8 @@ class Mission:
         self.started = self.done = self.paused = False
         self.reached = -1
         self.say(f"Mission: {len(plan.points)} points, {plan.photos} photos", False)
+        if plan.photos and all(x.tilt is None for x in plan.points):
+            self.say("Mission never tilts the camera: tilt it first", True)
         self._ack(by, m.MAV_MISSION_ACCEPTED)
 
     def _give(self, seq, by):
@@ -144,7 +146,8 @@ class Mission:
             for i in range(self.reached + 1, min(s.mission_waypoint, len(self.plan.points) - 1) + 1):
                 if i or (s.height or 0) > self.plan.points[0].height - 1:
                     self.reached = i
-                    self.send(m.MAVLink_mission_item_reached_message(self.plan.points[i].seq))
+                    if not self.plan.points[i].made:
+                        self.send(m.MAVLink_mission_item_reached_message(self.plan.points[i].seq))
         # FINISHED lasts for a moment only and can be missed. READY means that it is over.
         if s.mission_state in ("FINISHED", "READY", "IDLE") and s.mode not in MISSION:
             self.done = True

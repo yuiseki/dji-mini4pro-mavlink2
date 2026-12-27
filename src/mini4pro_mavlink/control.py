@@ -128,7 +128,8 @@ class Control:
             return LATER, "No mission"
         if command in (TAKEOFF, START):
             why = ("Already flying" if flying else "No home point yet" if not state.home_set else "GPS is too weak" if (state.gps_level or 0) < 3
-                   else "Battery unknown" if state.battery is None else f"Battery below {MIN_BATTERY} %" if state.battery < MIN_BATTERY else self.mission.plan.start_error(state.home) if command == START else None)
+                   else "Battery unknown" if state.battery is None else f"Battery below {MIN_BATTERY} %" if state.battery < MIN_BATTERY else None if command != START
+                   else "The camera is in video mode" if self.mission.plan.photos and state.camera_video else self.mission.plan.start_error(state.home))
             return (LATER, why) if why else (WAIT, None)
         if not flying:
             return LATER, "Not flying"
