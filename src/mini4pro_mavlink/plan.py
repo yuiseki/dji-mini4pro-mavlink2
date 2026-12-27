@@ -16,7 +16,7 @@ from . import mavlink_common as m
 
 RELATIVE = {m.MAV_FRAME_GLOBAL_RELATIVE_ALT, m.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT}
 DEFAULT_SPEED = 3.0  # m/s
-MAX_POINTS = 200
+MAX_POINTS = 500  # the most the aircraft has been given; its own limit is not known
 MINI_4_PRO = 68
 
 

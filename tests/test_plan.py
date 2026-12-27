@@ -95,8 +95,10 @@ def test_what_it_cannot_fly_is_refused_with_the_item(items, why):
 
 
 def test_too_many_points():
+    longest = [TAKEOFF, *[at(20 + i, 0) for i in range(499)]]
+    assert len(compile_plan(longest, Limits(radius=1000)).points) == 500
     with pytest.raises(Refused) as e:
-        compile_plan([TAKEOFF, *[at(20 + i, 0) for i in range(300)]], Limits(radius=1000))
+        compile_plan([*longest, at(600, 0)], Limits(radius=1000))
     assert e.value.result == m.MAV_MISSION_NO_SPACE
 
 

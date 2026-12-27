@@ -131,9 +131,9 @@ Nothing here is implemented or tested.
 
 ## Missions
 
-DroneTM's QGroundControl plan (36 items) was uploaded, started and followed to the landing in QGC v5.1.5 with the mock, which flies from the KMZ alone. Its 16 photos are within 1.7 m and 0.02 m in height of those ArduCopter 4.7.3 took in simulation from the same plan. **The KMZ made here has not been given to the aircraft yet**; one of the same shape has flown in its simulator on 2026-12-27 (MSDK 5.20.1, 6 points, 3 photos, take-off included).
+DroneTM's QGroundControl plan (36 items) was uploaded, started and followed to the landing in QGC v5.1.5 with the mock, which flies from the KMZ alone. Its 16 photos are within 1.7 m and 0.02 m in height of those ArduCopter 4.7.3 took in simulation from the same plan. On 2026-12-28 a plan of 9 items (4 points, 3 photos) went from pymavlink through the bridge to a real Mini 4 Pro (MSDK 5.20.1) and flew in the aircraft's own simulator: upload, start, take-off, pause for 4 s, resume, the last point, and the change to return. The aircraft released the shutter three times and the card lost the space of three photos. The pause came while a photo was being saved; it was finished and not taken twice. The landing after the return was not part of the test. **Not in a real flight.**
 
-DroneTM's own KMZ was refused by the aircraft at upload (GENERATE_MISSION_FILE_FAILED). It went through with a template.kml, `executeRCLostAction`, `finishAction` noAction, unique group numbers and without `gimbalEvenlyRotate`. Which of these mattered is not known.
+DroneTM's own KMZ was refused by the aircraft at upload (GENERATE_MISSION_FILE_FAILED). What is missing is `wpmz/template.kml`: on 2026-12-28 the same waylines.wpml (byte for byte) was refused without one and accepted with a small one that holds only the missionConfig. Adding `executeRCLostAction`, unique group numbers, another `finishAction` or leaving out `gimbalEvenlyRotate` did not help by themselves. Accepted at upload only; what the aircraft does with the rest of that file was not tried.
 
 | item | becomes | refused |
 |---|---|---|
@@ -148,7 +148,7 @@ DroneTM's own KMZ was refused by the aircraft at upload (GENERATE_MISSION_FILE_F
 
 Everything else is UNSUPPORTED. Without a return at the end the aircraft hovers at the last point. When the remote is lost it goes back home.
 
-A survey made and uploaded in QGC v5.1.5 flew with the mock (4 photos). The aircraft stops for every photo, where the plan means it to fly on: whether a Mini 4 Pro takes photos by distance in passing is not known. That also makes a survey longer than QGC says, and more than 200 points are refused; the real limit of the aircraft is not known.
+A survey made and uploaded in QGC v5.1.5 flew with the mock (4 photos). The aircraft stops for every photo, where the plan means it to fly on: whether a Mini 4 Pro takes photos by distance in passing is not known. That also makes a survey longer than QGC says, and more than 500 points are refused: the aircraft took files of 201 and 500 points at upload (2026-12-28, not flown), and more was not tried.
 
 | protocol | |
 |---|---|
