@@ -1,0 +1,139 @@
+"""The state as MAVLink common messages. Pure functions, no network.
+
+Each returns None when what it has to say is not known. Fields without a value of their own for
+"unknown" are listed in MAVLINK_COMPATIBILITY.md.
+"""
+from __future__ import annotations
+
+import math
+import time
+
+from . import mavlink_common as m
+from .vehicle import LANDING, MODES, TAKING_OFF, UNKNOWN_MODE, State
+
+U16, NAN = 0xFFFF, math.nan
+
+
+def boot_ms(s: State) -> int:
+    return s.phone_ns // 1_000_000 & 0xFFFFFFFF
+
+
+def cdeg(rad: float) -> int:
+    return round(math.degrees(rad) % 360 * 100) % 36000
+
+
+def mode_number(s: State) -> int:
+    return MODES.get(s.mode, (UNKNOWN_MODE,))[0]
+
+
+def heartbeat(s: State, amsl):
+    base = m.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED
+    if s.motors:
+        base |= m.MAV_MODE_FLAG_SAFETY_ARMED
+    if s.app_has_control:
+        base |= m.MAV_MODE_FLAG_GUIDED_ENABLED
+    status = m.MAV_STATE_ACTIVE if s.flying else m.MAV_STATE_STANDBY
+    return m.MAVLink_heartbeat_message(m.MAV_TYPE_QUADROTOR, m.MAV_AUTOPILOT_GENERIC, base, mode_number(s), status, 3)
+
+
+def attitude(s: State, amsl):
+    if None in (s.roll, s.pitch, s.yaw):
+        return None
+    return m.MAVLink_attitude_message(boot_ms(s), s.roll, s.pitch, s.yaw, NAN, NAN, NAN)
+
+
+def global_position(s: State, amsl):
+    if None in (s.latitude, s.height, s.north, amsl):
+        return None
+    return m.MAVLink_global_position_int_message(
+        boot_ms(s), round(s.latitude * 1e7), round(s.longitude * 1e7), round((amsl + s.height) * 1000), round(s.height * 1000),
+        round(s.north * 100), round(s.east * 100), round(s.down * 100), U16 if s.yaw is None else cdeg(s.yaw))
+
+
+def fix_type(s: State) -> int:
+    """DJI gives a level from 0 to 5, not a kind of fix. From 3 on it says that it can hold a position."""
+    if s.gps_level is None:
+        return m.GPS_FIX_TYPE_NO_GPS
+    return m.GPS_FIX_TYPE_3D_FIX if s.gps_level >= 3 else m.GPS_FIX_TYPE_NO_FIX
+
+
+def gps_raw(s: State, amsl):
+    if None in (s.latitude, s.height, amsl):
+        return None
+    moving = s.speed is not None and s.speed > 0.5
+    return m.MAVLink_gps_raw_int_message(
+        time.time_ns() // 1000, fix_type(s), round(s.latitude * 1e7), round(s.longitude * 1e7), round((amsl + s.height) * 1000), U16, U16,
+        U16 if s.speed is None else round(s.speed * 100), cdeg(math.atan2(s.east, s.north)) if moving else U16,
+        255 if s.satellites is None else min(s.satellites, 254))
+
+
+def vfr_hud(s: State, amsl):
+    if s.speed is None:
+        return None
+    return m.MAVLink_vfr_hud_message(
+        NAN, s.speed, -1 if s.yaw is None else cdeg(s.yaw) // 100, 0, NAN if None in (s.height, amsl) else amsl + s.height, -s.down)
+
+
+def battery(s: State, amsl):
+    if s.battery is None and s.battery_volts is None:
+        return None
+    volts = [round(v * 1000) for v in s.battery_cells or ((s.battery_volts,) if s.battery_volts else ())][:10]
+    return m.MAVLink_battery_status_message(
+        0, m.MAV_BATTERY_FUNCTION_ALL, m.MAV_BATTERY_TYPE_LION, 0x7FFF if s.battery_celsius is None else round(s.battery_celsius * 100),
+        volts + [U16] * (10 - len(volts)), -1 if s.battery_amps is None else max(0, round(s.battery_amps * 100)), -1, -1,
+        -1 if s.battery is None else s.battery)
+
+
+def extended_state(s: State, amsl):
+    if s.motors is None or s.flying is None:
+        landed = m.MAV_LANDED_STATE_UNDEFINED
+    elif s.motors and s.mode in TAKING_OFF:
+        landed = m.MAV_LANDED_STATE_TAKEOFF
+    elif s.flying:
+        landed = m.MAV_LANDED_STATE_LANDING if s.mode in LANDING else m.MAV_LANDED_STATE_IN_AIR
+    else:
+        landed = m.MAV_LANDED_STATE_ON_GROUND
+    return m.MAVLink_extended_sys_state_message(m.MAV_VTOL_STATE_UNDEFINED, landed)
+
+
+def home(s: State, amsl):
+    if s.home is None or amsl is None:
+        return None
+    return m.MAVLink_home_position_message(round(s.home[0] * 1e7), round(s.home[1] * 1e7), round(amsl * 1000), NAN, NAN, NAN, [NAN] * 4, NAN, NAN, NAN)
+
+
+def current_mode(s: State, amsl):
+    return m.MAVLink_current_mode_message(m.MAV_STANDARD_MODE_NON_STANDARD, mode_number(s), 0)
+
+
+# What is streamed, and how often by default (Hz). The phone sends the state about 18 times a second.
+STREAMS = {
+    m.MAVLINK_MSG_ID_HEARTBEAT: (heartbeat, 1),
+    m.MAVLINK_MSG_ID_ATTITUDE: (attitude, 10),
+    m.MAVLINK_MSG_ID_GLOBAL_POSITION_INT: (global_position, 5),
+    m.MAVLINK_MSG_ID_VFR_HUD: (vfr_hud, 5),
+    m.MAVLINK_MSG_ID_GPS_RAW_INT: (gps_raw, 2),
+    m.MAVLINK_MSG_ID_BATTERY_STATUS: (battery, 1),
+    m.MAVLINK_MSG_ID_EXTENDED_SYS_STATE: (extended_state, 2),
+    m.MAVLINK_MSG_ID_HOME_POSITION: (home, 0.5),
+    m.MAVLINK_MSG_ID_CURRENT_MODE: (current_mode, 0.5),
+}
+MAX_HZ = 20
+
+
+def autopilot_version():
+    """Claims MAVLink 2 and nothing else: no missions, no commands, no parameter writes."""
+    return m.MAVLink_autopilot_version_message(m.MAV_PROTOCOL_CAPABILITY_MAVLINK2 | m.MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST,
+                                               0, 0, 0, 0, [0] * 8, [0] * 8, [0] * 8, 0, 0, 0)
+
+
+def available_mode(index: int):
+    """1 to len(MODES). None of them can be chosen from the ground station."""
+    number_, name = list(MODES.values())[index - 1]
+    return m.MAVLink_available_modes_message(len(MODES), index, m.MAV_STANDARD_MODE_NON_STANDARD, number_,
+                                             m.MAV_MODE_PROPERTY_NOT_USER_SELECTABLE, name.encode())
+
+
+def parameters(s: State) -> list[tuple[str, float]]:
+    """Two settings of the aircraft, to read. DJI's own, not those of any autopilot."""
+    return [(k, v) for k, v in (("RTH_HEIGHT", s.return_height), ("HEIGHT_LIMIT", s.height_limit)) if v is not None]

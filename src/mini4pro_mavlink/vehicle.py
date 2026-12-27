@@ -1,0 +1,130 @@
+"""What the aircraft says, in one place and in SI units. Knows DJI, not MAVLink.
+
+The input is the telemetry of the phone app: DJI Mobile SDK V5 key names with their values.
+Whatever is missing is None here and stays unknown all the way to the ground station.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+# FCFlightMode of MSDK 5.20.1 with the numbers it has there. Only those a Mini 4 Pro is known or
+# likely to report; the names are what a pilot reads.
+MODES = {
+    "ATTI": (1, "ATTI"),
+    "GPS_BRAKE": (5, "Brake"),
+    "GPS_ATTI": (6, "P-GPS"),
+    "AUTO_TAKE_OFF": (11, "Auto take-off"),
+    "AUTO_LANDING": (12, "Auto landing"),
+    "NAVI_GO": (14, "Waypoints"),
+    "GO_HOME": (15, "Return to home"),
+    "JOYSTICK": (17, "App control"),
+    "GPS_SPORT": (31, "Sport"),
+    "CONFIRM_LANDING": (33, "Confirm landing"),
+    "TRIPOD_GPS": (38, "Tripod"),
+    "MOTOR_START": (41, "Motor start"),
+    "APAS": (43, "APAS"),
+}
+UNKNOWN_MODE = 255
+
+TAKING_OFF = {"AUTO_TAKE_OFF", "MOTOR_START"}
+LANDING = {"AUTO_LANDING", "CONFIRM_LANDING"}
+
+
+@dataclass(frozen=True)
+class State:
+    phone_ns: int
+    motors: bool | None = None
+    flying: bool | None = None
+    mode: str | None = None
+    app_has_control: bool | None = None
+    simulator: bool | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    height: float | None = None  # m above the take-off point
+    north: float | None = None  # m/s
+    east: float | None = None
+    down: float | None = None
+    roll: float | None = None  # rad
+    pitch: float | None = None
+    yaw: float | None = None  # rad clockwise from true north
+    satellites: int | None = None
+    gps_level: int | None = None  # DJI's 0 to 5
+    home: tuple[float, float] | None = None
+    battery: int | None = None  # %
+    battery_volts: float | None = None
+    battery_cells: tuple[float, ...] = ()  # V
+    battery_amps: float | None = None  # out of the battery is positive
+    battery_celsius: float | None = None
+    return_height: float | None = None
+    height_limit: float | None = None
+
+    @property
+    def speed(self):
+        return None if self.north is None else math.hypot(self.north, self.east)
+
+
+def number(v):
+    """A finite number, or None. DJI sends NaN and absent values for what it does not know."""
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
+def place(v):
+    """(latitude, longitude), or None for what DJI sends while it has no position."""
+    if not isinstance(v, dict):
+        return None
+    lat, lon = number(v.get("latitude")), number(v.get("longitude"))
+    if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180 or (lat, lon) == (0, 0):
+        return None
+    return lat, lon
+
+
+def has_aircraft(t: dict) -> bool:
+    """The remote controller alone also reports `Connection`, but no product it could name."""
+    return t.get("Connection") is True and t.get("ProductType") == "DJI_MINI_4_PRO"
+
+
+def read(t: dict, phone_ns: int) -> State | None:
+    """None while there is no aircraft."""
+    if not has_aircraft(t):
+        return None
+    at = place(t.get("AircraftLocation3D"))
+    v, a = t.get("AircraftVelocity"), t.get("AircraftAttitude")
+    v = [number(v.get(k)) for k in "xyz"] if isinstance(v, dict) else [None] * 3
+    a = [number(a.get(k)) for k in ("roll", "pitch", "yaw")] if isinstance(a, dict) else [None] * 3
+    if None in v:
+        v = [None] * 3
+    volts, amps = number(t.get("Voltage")), number(t.get("Current"))
+    level = t.get("GPSSignalLevel")
+    return State(
+        phone_ns=phone_ns,
+        motors=t.get("AreMotorsOn"),
+        flying=t.get("IsFlying"),
+        mode=t.get("FCFlightMode"),
+        app_has_control=t.get("VirtualStickEnabled"),
+        simulator=t.get("IsSimulatorStarted"),
+        latitude=at and at[0],
+        longitude=at and at[1],
+        height=number(t.get("Altitude")),
+        north=v[0], east=v[1], down=v[2],
+        roll=a[0] if a[0] is None else math.radians(a[0]),
+        pitch=a[1] if a[1] is None else math.radians(a[1]),
+        yaw=a[2] if a[2] is None else math.radians(a[2]),
+        satellites=t.get("GPSSatelliteCount"),
+        gps_level=int(level[6:]) if isinstance(level, str) and level[:6] == "LEVEL_" and level[6:].isdigit() else None,
+        home=place(t.get("HomeLocation")) if t.get("IsHomeLocationSet") else None,
+        battery=t.get("ChargeRemainingInPercent"),
+        battery_volts=volts and volts / 1000,
+        battery_cells=cells(t.get("CellVoltages")),
+        battery_amps=None if amps is None else -amps / 1000,
+        battery_celsius=number(t.get("BatteryTemperature")),
+        return_height=number(t.get("GoHomeHeight")),
+        height_limit=number(t.get("HeightLimit")),
+    )
+
+
+def cells(v) -> tuple[float, ...]:
+    """The app writes a list of mV as text."""
+    if isinstance(v, str):
+        v = [int(x) for x in v.strip("[]").replace(" ", "").split(",") if x.isdigit()]
+    return tuple(x / 1000 for x in v) if isinstance(v, list) and all(isinstance(x, int) and x > 0 for x in v) else ()

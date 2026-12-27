@@ -1,0 +1,22 @@
+[project]
+name = "mini4pro-mavlink"
+version = "0.1.0"
+description = "Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, for QGroundControl, MAVSDK and pymavlink"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+mini4pro-mavlink = "mini4pro_mavlink.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pymavlink>=2.4.50"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

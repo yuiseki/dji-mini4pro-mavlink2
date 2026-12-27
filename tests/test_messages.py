@@ -1,0 +1,109 @@
+import math
+
+import pytest
+
+from mini4pro_mavlink import mavlink_common as m
+from mini4pro_mavlink import messages
+from mini4pro_mavlink.sources import Mock
+from mini4pro_mavlink.vehicle import MODES, read
+
+
+def state(**change):
+    return read({**Mock().telemetry(30), **change}, 5_000_000_000)
+
+
+def wire(message):
+    """Through the encoder and back, as a ground station gets it."""
+    out, back = m.MAVLink(None, 1, 1), m.MAVLink(None)
+    [got] = back.parse_buffer(message.pack(out))
+    return got
+
+
+def test_position_units_and_heights():
+    s = state(AircraftLocation3D={"latitude": 35.1234567, "longitude": -138.7654321, "altitude": 9}, Altitude=12.34,
+              AircraftVelocity={"x": 1.5, "y": -2.0, "z": -0.5}, AircraftAttitude={"pitch": 0, "roll": 0, "yaw": -103.6})
+    p = wire(messages.global_position(s, 40.0))
+    assert (p.lat, p.lon) == (351234567, -1387654321)
+    assert (p.relative_alt, p.alt) == (12340, 52340)
+    assert (p.vx, p.vy, p.vz) == (150, -200, -50)  # climbing is negative
+    assert p.hdg == 25640
+    assert p.time_boot_ms == 5000
+
+
+def test_no_position_without_a_height_above_sea_level():
+    for make in (messages.global_position, messages.gps_raw, messages.home):
+        assert make(state(), None) is None
+        assert make(state(), 0.0) is not None  # sea level is a height
+
+
+@pytest.mark.parametrize("bad", [None, {"latitude": 0, "longitude": 0}, {"latitude": math.nan, "longitude": 1}, {"latitude": 1e9, "longitude": 1}])
+def test_no_position_is_made_up(bad):
+    s = state(AircraftLocation3D=bad)
+    assert messages.global_position(s, 10) is None
+    assert messages.gps_raw(s, 10) is None
+
+
+def test_attitude_is_in_radians_with_unknown_rates():
+    a = wire(messages.attitude(state(AircraftAttitude={"pitch": 10, "roll": -20, "yaw": 90}), None))
+    assert (a.pitch, a.roll, a.yaw) == pytest.approx([math.radians(x) for x in (10, -20, 90)])
+    assert math.isnan(a.rollspeed)
+    assert messages.attitude(state(AircraftAttitude=None), None) is None
+
+
+def test_battery():
+    b = wire(messages.battery(state(Voltage=7900, Current=-4500, CellVoltages="[3950, 3949]", BatteryTemperature=31.5, ChargeRemainingInPercent=83), None))
+    assert (b.voltages[:3], b.current_battery, b.temperature, b.battery_remaining) == ([3950, 3949, 0xFFFF], 450, 3150, 83)
+    b = wire(messages.battery(state(Voltage=7900, Current=None, CellVoltages=None, BatteryTemperature=None), None))
+    assert (b.voltages[:2], b.current_battery, b.temperature) == ([7900, 0xFFFF], -1, 0x7FFF)
+
+
+def test_gps_quality():
+    good, bad = (wire(messages.gps_raw(state(GPSSignalLevel=x, GPSSatelliteCount=None), 0)) for x in ("LEVEL_5", "LEVEL_1"))
+    assert (good.fix_type, bad.fix_type) == (m.GPS_FIX_TYPE_3D_FIX, m.GPS_FIX_TYPE_NO_FIX)
+    assert (good.eph, good.satellites_visible) == (0xFFFF, 255)
+
+
+def test_heartbeat_says_what_is_running():
+    h = wire(messages.heartbeat(state(AreMotorsOn=True, VirtualStickEnabled=True, FCFlightMode="JOYSTICK"), None))
+    assert h.autopilot == m.MAV_AUTOPILOT_GENERIC
+    assert h.base_mode & m.MAV_MODE_FLAG_SAFETY_ARMED and h.base_mode & m.MAV_MODE_FLAG_GUIDED_ENABLED
+    assert h.custom_mode == 17
+    h = wire(messages.heartbeat(state(AreMotorsOn=False, FCFlightMode="SOMETHING_NEW"), None))
+    assert not h.base_mode & m.MAV_MODE_FLAG_SAFETY_ARMED
+    assert h.custom_mode == 255
+
+
+@pytest.mark.parametrize("change, landed", [
+    ({"AreMotorsOn": False, "IsFlying": False}, m.MAV_LANDED_STATE_ON_GROUND),
+    ({"AreMotorsOn": True, "IsFlying": False, "FCFlightMode": "MOTOR_START"}, m.MAV_LANDED_STATE_TAKEOFF),
+    ({"AreMotorsOn": True, "IsFlying": True, "FCFlightMode": "GPS_ATTI"}, m.MAV_LANDED_STATE_IN_AIR),
+    ({"AreMotorsOn": True, "IsFlying": True, "FCFlightMode": "AUTO_LANDING"}, m.MAV_LANDED_STATE_LANDING),
+    ({"IsFlying": None}, m.MAV_LANDED_STATE_UNDEFINED),
+])
+def test_landed_state(change, landed):
+    assert messages.extended_state(state(**change), None).landed_state == landed
+
+
+def test_only_a_mini_4_pro_is_a_vehicle():
+    assert state(ProductType="UNRECOGNIZED") is None  # the remote controller alone
+    assert state(Connection=False) is None
+    assert read({}, 0) is None
+
+
+def test_every_mode_has_its_own_number_and_none_can_be_chosen():
+    seen = [wire(messages.available_mode(i)) for i in range(1, len(MODES) + 1)]
+    assert len({x.custom_mode for x in seen}) == len(MODES)
+    assert all(x.properties & m.MAV_MODE_PROPERTY_NOT_USER_SELECTABLE for x in seen)
+
+
+def test_version_claims_nothing_it_cannot_do():
+    c = messages.autopilot_version().capabilities
+    for name in ("MISSION_INT", "MISSION_FLOAT", "COMMAND_INT", "MISSION_FENCE", "MISSION_RALLY", "SET_POSITION_TARGET_LOCAL_NED", "FTP"):
+        assert not c & getattr(m, "MAV_PROTOCOL_CAPABILITY_" + name)
+
+
+def test_everything_can_be_encoded_from_almost_nothing():
+    s = read({"Connection": True, "ProductType": "DJI_MINI_4_PRO"}, 0)
+    for make, _ in messages.STREAMS.values():
+        if message := make(s, None):
+            wire(message)

@@ -1,0 +1,163 @@
+"""As a ground station, with pymavlink rather than our own codec."""
+import json
+import os
+import socket
+import threading
+import time
+
+os.environ["MAVLINK20"] = "1"
+import pytest
+from pymavlink import mavutil
+from pymavlink.dialects.v20 import common as c
+
+from mini4pro_mavlink.gcs import Station
+from mini4pro_mavlink.sources import Mock, Recording
+from mini4pro_mavlink.vehicle import read
+
+
+class Rig:
+    def __init__(self, amsl=40.0, tlog=None):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        self.gcs = mavutil.mavlink_connection(f"udpin:127.0.0.1:{port}", source_system=255, dialect="common")
+        self.station = Station(("127.0.0.1", port), amsl, tlog)
+        self.feeding, self.change = True, {}
+        threading.Thread(target=self.station.run, daemon=True).start()
+        threading.Thread(target=self._feed, daemon=True).start()
+        assert self.gcs.wait_heartbeat(timeout=3)
+
+    def _feed(self):
+        while self.station.running:
+            if self.feeding:
+                self.station.update(read({**Mock().telemetry(30), **self.change}, time.monotonic_ns()))
+            time.sleep(0.05)
+
+    def get(self, kind, timeout=2):
+        return self.gcs.recv_match(type=kind, blocking=True, timeout=timeout)
+
+    def command(self, command, *p, target=1):
+        p = [*p, *[0] * (7 - len(p))]
+        self.gcs.mav.command_long_send(target, 1, command, 0, *p)
+        end = time.monotonic() + 2
+        while time.monotonic() < end:
+            if (a := self.get("COMMAND_ACK", 0.5)) and a.command == command:
+                return a.result
+        return None
+
+    def count(self, seconds):
+        """Messages by kind in the next seconds."""
+        while self.gcs.recv_match(blocking=False):
+            pass
+        n, end = {}, time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            if x := self.gcs.recv_match(blocking=True, timeout=left):
+                n[x.get_type()] = n.get(x.get_type(), 0) + 1
+        return n
+
+
+@pytest.fixture
+def rig():
+    r = Rig()
+    yield r
+    r.station.close()
+    r.gcs.close()
+
+
+def test_rates(rig):
+    n = rig.count(4)
+    assert n["HEARTBEAT"] == pytest.approx(4, abs=1)
+    assert n["ATTITUDE"] == pytest.approx(40, abs=5)
+    assert n["GLOBAL_POSITION_INT"] == pytest.approx(20, abs=3)
+
+
+def test_the_rate_can_be_changed_within_limits(rig):
+    att, set_ = c.MAVLINK_MSG_ID_ATTITUDE, c.MAV_CMD_SET_MESSAGE_INTERVAL
+    assert rig.command(set_, att, 500_000) == c.MAV_RESULT_ACCEPTED
+    assert rig.count(2).get("ATTITUDE", 0) == pytest.approx(4, abs=1)
+    assert rig.command(set_, att, 1) == c.MAV_RESULT_ACCEPTED
+    assert rig.count(2)["ATTITUDE"] <= 42
+    assert rig.command(set_, att, -1) == c.MAV_RESULT_ACCEPTED
+    assert "ATTITUDE" not in rig.count(1)
+    assert rig.command(set_, att, 0) == c.MAV_RESULT_ACCEPTED
+    assert rig.command(set_, 9999, 1000) == c.MAV_RESULT_UNSUPPORTED
+    assert rig.command(set_, float("nan"), 1000) == c.MAV_RESULT_UNSUPPORTED
+    assert rig.command(set_, c.MAVLINK_MSG_ID_HEARTBEAT, -1) == c.MAV_RESULT_DENIED
+
+
+def test_nothing_that_moves_the_aircraft_is_taken(rig):
+    for name in ("COMPONENT_ARM_DISARM", "NAV_TAKEOFF", "NAV_LAND", "NAV_RETURN_TO_LAUNCH", "MISSION_START", "DO_SET_MODE", "DO_REPOSITION",
+                 "PREFLIGHT_REBOOT_SHUTDOWN", "DO_FLIGHTTERMINATION", "IMAGE_START_CAPTURE"):
+        assert rig.command(getattr(c, "MAV_CMD_" + name), 1) == c.MAV_RESULT_UNSUPPORTED, name
+
+
+def test_version_and_unknown_requests(rig):
+    assert rig.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_AUTOPILOT_VERSION) == c.MAV_RESULT_ACCEPTED
+    assert rig.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_CAMERA_INFORMATION) == c.MAV_RESULT_UNSUPPORTED
+
+
+def test_other_vehicles_are_not_answered_for(rig):
+    assert rig.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_AUTOPILOT_VERSION, target=2) is None
+
+
+def test_missions_are_empty_and_refused(rig):
+    rig.gcs.mav.mission_request_list_send(1, 1)
+    assert rig.get("MISSION_COUNT").count == 0
+    rig.gcs.mav.mission_count_send(1, 1, 5)
+    assert rig.get("MISSION_ACK").type == c.MAV_MISSION_UNSUPPORTED
+
+
+def test_parameters_can_be_read_but_not_set(rig):
+    rig.gcs.mav.param_request_list_send(1, 1)
+    got = [rig.get("PARAM_VALUE") for _ in range(2)]
+    assert {p.param_id: p.param_value for p in got} == {"RTH_HEIGHT": 60, "HEIGHT_LIMIT": 120}
+    rig.gcs.mav.param_set_send(1, 1, b"RTH_HEIGHT", 500, c.MAV_PARAM_TYPE_REAL32)
+    assert rig.get("PARAM_VALUE").param_value == 60
+
+
+def test_a_lost_phone_or_aircraft_silences_the_vehicle(rig):
+    rig.feeding = False
+    time.sleep(2)
+    assert rig.count(1.5) == {}
+    rig.feeding = True
+    assert rig.get("HEARTBEAT", 3)
+    rig.change = {"ProductType": "UNRECOGNIZED"}
+    time.sleep(0.5)
+    assert rig.count(1.5) == {}
+
+
+def test_without_a_height_there_is_no_position_and_it_says_so():
+    r = Rig(amsl=None)
+    r.gcs.mav.heartbeat_send(c.MAV_TYPE_GCS, c.MAV_AUTOPILOT_INVALID, 0, 0, 0)
+    texts = [r.get("STATUSTEXT").text for _ in range(2)]
+    assert any("No position" in t for t in texts)
+    n = r.count(1)
+    assert "GLOBAL_POSITION_INT" not in n and "GPS_RAW_INT" not in n and "ATTITUDE" in n
+    assert r.command(c.MAV_CMD_REQUEST_MESSAGE, c.MAVLINK_MSG_ID_GLOBAL_POSITION_INT) == c.MAV_RESULT_TEMPORARILY_REJECTED
+    r.station.close()
+
+
+def test_garbage_does_not_stop_it(rig):
+    s = rig.station.sock.getsockname()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as x:
+        for junk in (b"", b"\xfd" * 300, os.urandom(500)):
+            x.sendto(junk, ("127.0.0.1", s[1]))
+    assert rig.get("HEARTBEAT")
+
+
+def test_recording(tmp_path):
+    with open(tmp_path / "log.jsonl", "w") as f:
+        for i in range(3):
+            f.write(json.dumps({"k": "T", "at": i * 10_000_000, "phone": i, "v": Mock().telemetry(30)}) + "\n")
+        f.write(json.dumps({"k": "J", "at": 1, "byte": 0, "size": 1}) + "\n")
+    assert [p for p, t in Recording(tmp_path) if read(t, p)] == [0, 1, 2]
+
+
+def test_tlog_can_be_read_back(tmp_path):
+    with open(tmp_path / "x.tlog", "wb") as f:
+        r = Rig(tlog=f)
+        r.count(1)
+        r.station.close()
+        time.sleep(0.2)
+    log = mavutil.mavlink_connection(str(tmp_path / "x.tlog"), dialect="common")
+    assert log.recv_match(type="ATTITUDE")
