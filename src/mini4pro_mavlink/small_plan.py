@@ -7,7 +7,7 @@ Take-off to 20 m, 12 m along the bearing, then two steps of 9 m to its right, a 
 three places, 2 m/s, camera straight down, as a survey needs it. At the last one it stays in the air: a person lands it or calls it home.
 The same shape, with the camera at -80, has flown in the simulator of a Mini 4 Pro.
 
-With --survey, 30 photos straight down from 24 m around the given place: three lines of 36 m along the bearing,
+With --survey, 27 photos straight down from 24 m around the given place: three lines of 24 m along the bearing,
 10 m apart. Choose the place on a map, so that the lines keep their distance from roads and people wherever
 the aircraft takes off. It ends at the far right corner, seen along the bearing, in the air.
 """
@@ -27,10 +27,10 @@ PLACES = [(12, 0), (12, 9), (12, 18)]  # metres along the bearing, and to its ri
 
 SURVEY_HEIGHT, SURVEY_SPEED = 24, 3
 # A photo is 24 mm equivalent, 16:9, the long side across the line. 68.5 degrees were measured from the live
-# picture, the narrower of the known values, so the overlap is this or better: 78 % along, 69 % across.
+# picture, the narrower of the known values, so the overlap is this or better: 84 % along, 69 % across.
 ACROSS = math.radians(68.5)
-STEP, BETWEEN = 4, 10
-SURVEY = [(STEP * ((n if line % 2 == 0 else 9 - n) - 4.5), BETWEEN * (line - 1)) for line in range(3) for n in range(10)]
+STEP, BETWEEN = 3, 10
+SURVEY = [(STEP * ((n if line % 2 == 0 else 8 - n) - 4), BETWEEN * (line - 1)) for line in range(3) for n in range(9)]
 
 
 def overlap(height: float) -> tuple[float, float]:
@@ -65,7 +65,7 @@ def main():
     a = argparse.ArgumentParser(prog="small_plan")
     a.add_argument("--hub", type=address, required=True, metavar="HOST:PORT")
     a.add_argument("--bearing", type=float, required=True, help="where to fly, degrees from true north, clockwise")
-    a.add_argument("--survey", type=lambda x: tuple(map(float, x.split(","))), metavar="LAT,LON", help="30 photos for an orthophoto around this place, instead of the 3 of the first flight")
+    a.add_argument("--survey", type=lambda x: tuple(map(float, x.split(","))), metavar="LAT,LON", help="27 photos for an orthophoto around this place, instead of the 3 of the first flight")
     a.add_argument("out", type=pathlib.Path)
     a = a.parse_args()
     until = time.monotonic() + 10

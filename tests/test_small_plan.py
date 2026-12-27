@@ -28,15 +28,15 @@ def test_the_bearing_is_clockwise_and_right_is_right():
 
 @pytest.mark.parametrize("bearing", [0, 137])
 def test_the_survey_is_around_its_place_wherever_it_takes_off(bearing):
-    place = HOME[0] + 15 / 111195, HOME[1]
-    p = compile_plan(items(plan(HOME, bearing, SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, place)), Limits(height=25, radius=45, speed=3))
+    place = HOME[0] + 9 / 111195, HOME[1]
+    p = compile_plan(items(plan(HOME, bearing, SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, place)), Limits(height=25, radius=25, speed=3))
     w = [(w.latitude, w.longitude) for w in p.points[1:]]
-    assert len(p.points) == 31 and p.photos == 30 and all(x.photos == 1 for x in p.points[1:])
+    assert len(p.points) == 28 and p.photos == 27 and all(x.photos == 1 for x in p.points[1:])
     assert p.planned == pytest.approx(HOME) and p.points[0].tilt == -90 and all(x.tilt is None for x in p.points[1:])
     assert max(metres(a, b) for a, b in zip(w, w[1:])) < 10.1  # back and forth, no long way back
-    assert max(metres(place, x) for x in w) == pytest.approx(math.hypot(18, 10), abs=0.1)
+    assert max(metres(place, x) for x in w) == pytest.approx(math.hypot(12, 10), abs=0.1)
 
 
 def test_the_photos_of_the_survey_overlap_enough():
     along, across = overlap(SURVEY_HEIGHT)
-    assert along > 0.75 and across > 0.65
+    assert along > 0.8 and across > 0.65
