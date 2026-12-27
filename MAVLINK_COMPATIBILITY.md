@@ -61,7 +61,9 @@ The way without changing QGC is its [custom actions](https://docs.qgroundcontrol
 
 ## Commands (`--commands`)
 
-Tried with the mock through QGC v5.1.5's own buttons, and with a fake phone behind the real `hub.py` through pymavlink. **Not with the aircraft, nor its simulator.** The MSDK actions behind take-off and landing have flown this aircraft from another program; return and stop have not.
+Tried with the mock through QGC v5.1.5's own buttons, and with a fake phone behind the real `hub.py` through pymavlink. On 2026-12-27 also with the aircraft in its own simulator (nothing turns): take-off, return above the take-off place, stop during return and during landing, landing. **Not in a real flight.** Take-off and landing have flown this aircraft from another program; return and stop have not.
+
+A landing can stop at about 0.5 m and wait until a person confirms it by holding the left stick down (`IsLandingConfirmationNeeded`). The bridge says so and does not confirm by itself; the command stays in progress.
 
 | command | MSDK, through the phone's safety layer | ACCEPTED means | limits |
 |---|---|---|---|
@@ -80,7 +82,7 @@ Tried with the mock through QGC v5.1.5's own buttons, and with a fake phone behi
 
 ## Camera and gimbal
 
-Tried with the mock through QGC v5.1.5's own panel and gimbal menu, and compared with how ArduCopter 4.7.3 in simulation answers the same requests. **Not with the aircraft.** Photo and tilt have been used on this aircraft from another program; recording and the change of mode have not. The keys are all readable on this aircraft (survey of 2026-11-20).
+Tried with the mock through QGC v5.1.5's own panel and gimbal menu, and compared with how ArduCopter 4.7.3 in simulation answers the same requests. On 2026-12-27 with the aircraft on a table: two photos, change to video and back, recording, tilt to -45, -90 and 0. Each photo showed as one change of `IsShootingPhoto` and one new file. The keys are all readable on this aircraft (survey of 2026-11-20).
 
 The camera is a component of its own (100): QGC looks for a camera only when a camera component has a heartbeat. The gimbal is number 1 of the autopilot component, as in ArduPilot.
 
@@ -90,7 +92,7 @@ The camera is a component of its own (100): QGC looks for a camera only when a c
 | CAMERA_SETTINGS | `CameraWorkMode` | photo or video; zoom and focus unknown |
 | CAMERA_CAPTURE_STATUS | `IsShootingPhoto`, `IsRecording`, `RecordingTime`, `SDCardRemainSpace` | the photo count is since the bridge started |
 | STORAGE_INFORMATION | `CameraSDCardInserted`, `CameraSDCardState`, `SDCardTotalSpace` | any state but "NORMAL" is called unusable |
-| CAMERA_IMAGE_CAPTURED | `IsShootingPhoto` going from true to false | also for photos taken with the remote. Place and angles are those when the shutter began. No file name, no UTC. Not sent without a position. **Whether every photo shows as such a change is to be checked against the files** |
+| CAMERA_IMAGE_CAPTURED | `IsShootingPhoto` going from true to false | also for photos taken with the remote. Place and angles are those when the shutter began. No file name, no UTC. Not sent without a position. |
 | VIDEO_STREAM_INFORMATION, _STATUS | | with `--video` |
 | GIMBAL_MANAGER_INFORMATION, _STATUS, GIMBAL_DEVICE_ATTITUDE_STATUS | `GimbalAttitude`, `YawRelativeToAircraftHeading` | one axis: pitch, -90 to 20 degrees (the phone's limit, not the aircraft's) |
 | IMAGE_START_CAPTURE | `KeyStartShootPhoto` | one photo; a series is DENIED. ACCEPTED when the phone took it, CAMERA_IMAGE_CAPTURED when it is over |
@@ -108,7 +110,7 @@ Nothing here is implemented or tested.
 | what | QGC side | MSDK side | expected |
 |---|---|---|---|
 | yaw, move | SET_POSITION_TARGET_LOCAL_NED | Virtual Stick, already in the app | possible from pymavlink and MAVSDK, not from QGC |
-| survey mission | MISSION_COUNT, MISSION_REQUEST_INT, MISSION_ITEM_INT, MISSION_ACK; items NAV_TAKEOFF, NAV_WAYPOINT, DO_CHANGE_SPEED, DO_MOUNT_CONTROL, DO_SET_CAM_TRIGG_DIST, IMAGE_START_CAPTURE, RETURN_TO_LAUNCH | KMZ by `IWaypointMissionManager` | upload possible; start by custom action; whether the Mini 4 Pro takes a KMZ is not confirmed |
+| survey mission | MISSION_COUNT, MISSION_REQUEST_INT, MISSION_ITEM_INT, MISSION_ACK; items NAV_TAKEOFF, NAV_WAYPOINT, DO_CHANGE_SPEED, DO_MOUNT_CONTROL, DO_SET_CAM_TRIGG_DIST, IMAGE_START_CAPTURE, RETURN_TO_LAUNCH | KMZ by `IWaypointMissionManager` | **the Mini 4 Pro takes a KMZ from MSDK 5.20.1 and flies it in its own simulator** (2026-12-27): 6 points, 3 photos, camera at -80, take-off included. DroneTM's own KMZ was refused at upload (GENERATE_MISSION_FILE_FAILED); it went through with a template.kml, `executeRCLostAction`, `finishAction` noAction, unique group numbers and without `gimbalEvenlyRotate`. Which of these mattered is not known |
 | geofence, rally | sent only if the capability bits are set | none that fits | not planned |
 
 ### What a DroneTM plan is made of

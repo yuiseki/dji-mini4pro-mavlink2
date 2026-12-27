@@ -4,7 +4,7 @@ Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundCont
 
 **Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record and tilt the camera. Missions and settings are always refused.
 
-**Commands have been tried with made-up aircraft only, never with a real one.**
+**Commands have been tried with made-up aircraft and in the simulator of a real one, never in a real flight.**
 
 ```
 Mini 4 Pro <-> RC-N2 <-> Android app (MSDK V5) <-> hub.py <-> mini4pro-mavlink <-> QGroundControl
