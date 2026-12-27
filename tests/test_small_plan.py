@@ -16,7 +16,7 @@ def items(p):
 @pytest.mark.parametrize("bearing", [0, 90, 225])
 def test_it_keeps_within_what_the_phone_allows_outdoors(bearing):
     p = compile_plan(items(plan(HOME, bearing)), Limits(height=25, radius=50, speed=3))
-    assert len(p.points) == 4 and p.photos == 3 and not p.go_home and p.points[0].tilt == -80
+    assert len(p.points) == 4 and p.photos == 3 and not p.go_home and p.points[0].tilt == -90
     assert [round(metres(HOME, (w.latitude, w.longitude))) for w in p.points[1:]] == [12, 15, 22]
 
 

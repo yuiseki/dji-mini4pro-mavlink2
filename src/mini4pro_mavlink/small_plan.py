@@ -3,8 +3,8 @@
     HITL_TOKEN=... python -m mini4pro_mavlink.small_plan --hub 127.0.0.1:47102 --bearing 90 first.plan
 
 Take-off to 20 m, 12 m along the bearing, then two steps of 9 m to its right, a photo at each of the
-three places, 2 m/s, camera 80 degrees down. At the last one it stays in the air: a person lands it or calls it home.
-The same shape has flown in the simulator of a Mini 4 Pro.
+three places, 2 m/s, camera straight down, as a survey needs it. At the last one it stays in the air: a person lands it or calls it home.
+The same shape, with the camera at -80, has flown in the simulator of a Mini 4 Pro.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import time
 
 from . import mavlink_common as m
 
-HEIGHT, SPEED, TILT = 20, 2, -80
+HEIGHT, SPEED, TILT = 20, 2, -90
 PLACES = [(12, 0), (12, 9), (12, 18)]  # metres along the bearing, and to its right
 
 
