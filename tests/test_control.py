@@ -3,10 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from mini4pro_mavlink import mavlink_common as m
-from mini4pro_mavlink.control import Control
-from mini4pro_mavlink.sources import Mock
-from mini4pro_mavlink.vehicle import read
+from dji_mini4pro_mavlink2 import mavlink_common as m
+from dji_mini4pro_mavlink2.control import Control
+from dji_mini4pro_mavlink2.sources import Mock
+from dji_mini4pro_mavlink2.vehicle import read
 
 ALLOW, TAKEOFF, LAND, HOME, PAUSE = (getattr(m, "MAV_CMD_" + n) for n in (
     "NAV_GUIDED_ENABLE", "NAV_TAKEOFF", "NAV_LAND", "NAV_RETURN_TO_LAUNCH", "DO_PAUSE_CONTINUE"))
@@ -303,8 +303,8 @@ class Planned(Rig):
         super().__init__()
         from test_plan import DRONETM
 
-        from mini4pro_mavlink.mission import Mission
-        from mini4pro_mavlink.plan import Limits, compile_plan
+        from dji_mini4pro_mavlink2.mission import Mission
+        from dji_mini4pro_mavlink2.plan import Limits, compile_plan
         self.sent = []
         self.control.mission = self.mission = Mission(self.sent.append, lambda text, bad: self.said.append(text), Limits(), lambda: self.t)
         self.mission.items, self.mission.plan = DRONETM, compile_plan(DRONETM, Limits())

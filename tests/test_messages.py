@@ -2,10 +2,10 @@ import math
 
 import pytest
 
-from mini4pro_mavlink import mavlink_common as m
-from mini4pro_mavlink import messages
-from mini4pro_mavlink.sources import Mock
-from mini4pro_mavlink.vehicle import MODES, read
+from dji_mini4pro_mavlink2 import mavlink_common as m
+from dji_mini4pro_mavlink2 import messages
+from dji_mini4pro_mavlink2.sources import Mock
+from dji_mini4pro_mavlink2.vehicle import MODES, read
 
 
 def state(**change):

@@ -29,7 +29,7 @@ def picture(url: str, port: int):
 
 
 def main():
-    p = argparse.ArgumentParser(prog="mini4pro-mavlink", description="Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle.")
+    p = argparse.ArgumentParser(prog="dji-mini4pro-mavlink2", description="Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle.")
     s = p.add_mutually_exclusive_group(required=True)
     s.add_argument("--phone", type=address, metavar="HOST:PORT", help="the phone app itself; it serves one computer at a time")
     s.add_argument("--hub", type=address, metavar="HOST:PORT", help="hub.py, next to the dashboard (127.0.0.1:47102)")

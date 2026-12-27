@@ -6,8 +6,8 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from mini4pro_mavlink import mavlink_common as m
-from mini4pro_mavlink.plan import Item, Limits, Refused, compile_plan, kmz
+from dji_mini4pro_mavlink2 import mavlink_common as m
+from dji_mini4pro_mavlink2.plan import Item, Limits, Refused, compile_plan, kmz
 
 NAN = math.nan
 HOME = (35.3606, 138.7274)

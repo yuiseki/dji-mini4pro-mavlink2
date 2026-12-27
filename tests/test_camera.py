@@ -5,10 +5,10 @@ import pytest
 from pymavlink.quaternion import QuaternionBase
 from test_control import FAILED, GCS, LATER, NO, OK, OTHER, TAKEOFF, WAIT, ALLOW, Rig
 
-from mini4pro_mavlink import camera as cam
-from mini4pro_mavlink import mavlink_common as m
-from mini4pro_mavlink.camera import CONFIGURE, MODE, PHOTO, RECORD, STOP_RECORD, TILT, Camera
-from mini4pro_mavlink.vehicle import read
+from dji_mini4pro_mavlink2 import camera as cam
+from dji_mini4pro_mavlink2 import mavlink_common as m
+from dji_mini4pro_mavlink2.camera import CONFIGURE, MODE, PHOTO, RECORD, STOP_RECORD, TILT, Camera
+from dji_mini4pro_mavlink2.vehicle import read
 
 NAN = float("nan")
 

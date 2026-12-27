@@ -1,5 +1,5 @@
 [project]
-name = "mini4pro-mavlink"
+name = "dji-mini4pro-mavlink2"
 version = "0.1.0"
 description = "Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, for QGroundControl, MAVSDK and pymavlink"
 readme = "README.md"
@@ -9,7 +9,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
-mini4pro-mavlink = "mini4pro_mavlink.__main__:main"
+dji-mini4pro-mavlink2 = "dji_mini4pro_mavlink2.__main__:main"
 
 [dependency-groups]
 dev = [

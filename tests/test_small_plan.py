@@ -2,8 +2,8 @@ import math
 
 import pytest
 
-from mini4pro_mavlink.plan import Item, Limits, compile_plan, metres
-from mini4pro_mavlink.small_plan import SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, overlap, plan
+from dji_mini4pro_mavlink2.plan import Item, Limits, compile_plan, metres
+from dji_mini4pro_mavlink2.small_plan import SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, overlap, plan
 
 HOME = 35.3606, 138.7274
 

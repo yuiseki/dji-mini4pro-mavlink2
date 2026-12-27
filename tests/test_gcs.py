@@ -12,9 +12,9 @@ import pytest
 from pymavlink import mavutil
 from pymavlink.dialects.v20 import common as c
 
-from mini4pro_mavlink.gcs import Station
-from mini4pro_mavlink.sources import HubSeat, Mock, MockAircraft, Recording
-from mini4pro_mavlink.vehicle import read
+from dji_mini4pro_mavlink2.gcs import Station
+from dji_mini4pro_mavlink2.sources import HubSeat, Mock, MockAircraft, Recording
+from dji_mini4pro_mavlink2.vehicle import read
 
 
 class Rig:
@@ -209,7 +209,7 @@ def test_commands_are_only_for_this_computer():
 
 
 def test_the_custom_actions_ask_for_what_is_understood():
-    from mini4pro_mavlink.control import COMMANDS
+    from dji_mini4pro_mavlink2.control import COMMANDS
     with open(os.path.join(os.path.dirname(__file__), "..", "qgc", "mini4pro.json")) as f:
         assert all(a["mavCmd"] in COMMANDS for a in json.load(f)["actions"])
 
