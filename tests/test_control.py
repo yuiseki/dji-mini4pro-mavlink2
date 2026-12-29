@@ -369,3 +369,24 @@ def test_no_mission_in_video_mode_or_far_away():
     r.v.update(CameraWorkMode="SHOOT_PHOTO", HomeLocation={"latitude": 35.37, "longitude": 138.7274})
     assert r.send(START) == [LATER]
     assert r.seat.asked == []
+
+
+def test_landing_by_hand_ends_a_paused_mission():
+    """The phone can go on saying INTERRUPTED on the ground. The next plan has to be taken all the same."""
+    from dji_mini4pro_mavlink2.vehicle import read
+
+    r = Planned()
+
+    def see(**v):
+        r.v.update(v)
+        r.mission.tick(read(r.v, 0))
+
+    r.mission.began()
+    see(IsFlying=False, AreMotorsOn=False, MissionState="PREPARING")
+    see(AreMotorsOn=True, MissionState="ENTER_WAYLINE")
+    assert r.mission.busy
+    see(IsFlying=True, FCFlightMode="NAVI_GO", MissionState="EXECUTING", MissionWaypoint=2, Altitude=20.0)
+    see(FCFlightMode="GPS_ATTI", MissionState="INTERRUPTED")
+    assert r.mission.busy and r.mission.paused
+    see(IsFlying=False, AreMotorsOn=False, Altitude=0.0)
+    assert not r.mission.busy

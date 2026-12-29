@@ -29,6 +29,7 @@ class Mission:
         self.count, self.by, self.asked, self.tries = 0, (0, 0), 0.0, 0
         self.started = False  # this plan, by us
         self.done = self.paused = False
+        self.flew = False  # since it was started
         self.reached = -1  # point
 
     # From the ground station
@@ -128,7 +129,7 @@ class Mission:
         return len(self.items) - 1
 
     def began(self):
-        self.started, self.done, self.paused, self.reached = True, False, False, -1
+        self.started, self.done, self.paused, self.flew, self.reached = True, False, False, False, -1
 
     def tick(self, s: State | None):
         if self.incoming is not None and self.clock() - self.asked > RESEND_S:
@@ -140,6 +141,8 @@ class Mission:
                 self._request()
         if not self.busy or s is None:
             return
+        self.flew = self.flew or bool(s.flying)
+        landed = self.flew and s.flying is False and s.motors is False  # the phone can go on saying INTERRUPTED after a landing by hand
         self.paused = s.mission_state in PAUSED and s.mode not in MISSION
         if s.mission_waypoint is not None and s.mission_state in RUNNING | PAUSED | {"FINISHED"} and s.mission_waypoint > self.reached:
             # DJI counts a point when it gets there, and says 0 from the beginning.
@@ -149,8 +152,8 @@ class Mission:
                     if not self.plan.points[i].made:
                         self.send(m.MAVLink_mission_item_reached_message(self.plan.points[i].seq))
         # FINISHED lasts for a moment only and can be missed. READY means that it is over.
-        if s.mission_state in ("FINISHED", "READY", "IDLE") and s.mode not in MISSION:
-            self.done = True
+        if landed or s.mission_state in ("FINISHED", "READY", "IDLE") and s.mode not in MISSION:
+            self.done, self.paused = True, False
             last = self.reached == len(self.plan.points) - 1
             self.say("Mission finished" if last else f"Mission ended at item {self.seq}", not last)
 
