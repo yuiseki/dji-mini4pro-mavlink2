@@ -2,7 +2,7 @@
 
 Runs on the phone that is plugged into the RC-N2. It sends the live picture and the telemetry to a computer and, when a person allows it, flies what the computer asks for, within limits.
 
-**State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and missions) and its simulator (missions, return) inside DJI's sample app. This app on its own starts and registers with DJI (Pixel 7, 2026-12-30), but **has not been run with an aircraft yet**. Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only.
+**State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and missions) and its simulator (missions, return) inside DJI's sample app. This app on its own has flown missions in the simulator of a real Mini 4 Pro (2026-12-30): the pause button and a stick stopped them within about 0.1 s, going on was refused until the phone was unlocked, and worked after that. **It has not flown for real yet.** Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only.
 
 ## What the screen says about links and heat
 

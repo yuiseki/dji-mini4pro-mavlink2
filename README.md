@@ -84,7 +84,7 @@ The 27 photos of each survey became one map each with OpenDroneMap: every photo 
 
 Not covered by these flights:
 
-- **The app in `android/` on its own.** It has not been run with an aircraft yet. What flew was the same link, limits and mission code inside DJI's sample app. The bridge in `src/` was the one here, and the hub the one here plus a program that recognises people.
+- **The app in `android/` on its own.** It has flown in the aircraft's simulator only. What flew for real was the same link, limits and mission code inside DJI's sample app. The bridge in `src/` was the one here, and the hub the one here plus a program that recognises people.
 - "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
 - Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
 - Wind, longer distances, other phones, other aircraft.
