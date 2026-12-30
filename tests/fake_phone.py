@@ -52,8 +52,8 @@ class FakePhone:
     def _film(self, jpeg):
         """Every picture a key frame: enough to try the way through."""
         import av
-        from PIL import Image
-        picture = av.VideoFrame.from_image(Image.open(io.BytesIO(jpeg)))
+        with av.open(io.BytesIO(jpeg), format="mjpeg") as file:
+            picture = next(file.decode(video=0))
         c = av.CodecContext.create("libx264", "w")
         c.width, c.height, c.pix_fmt, c.time_base, c.options = picture.width, picture.height, "yuv420p", Fraction(1, 30), {"tune": "zerolatency", "preset": "ultrafast"}
         return [b"".join(bytes(p) for p in [*c.encode(picture.reformat(format="yuv420p")), *c.encode(None)])]

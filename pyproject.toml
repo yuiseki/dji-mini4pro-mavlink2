@@ -17,7 +17,6 @@ dev = [
     "pymavlink>=2.4.50",
     "numpy>=2.2.6",
     "av>=14",
-    "pillow>=11",
 ]
 
 [build-system]
