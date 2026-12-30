@@ -4,7 +4,7 @@ Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundCont
 
 ![A Mini 4 Pro is switched on, the app on the remote's phone finds it, and its live picture moves in QGroundControl as the aircraft is turned by hand](docs/demo.gif)
 
-In real time, with cuts between the scenes. The aircraft's registration mark is blurred. [Smoother, without sound (MP4)](docs/demo.mp4)
+In real time, with cuts between the scenes. [Smoother, without sound (MP4)](docs/demo.mp4)
 
 | [MAVLink microservice](https://mavlink.io/en/services/) | | what works |
 |---|---|---|
