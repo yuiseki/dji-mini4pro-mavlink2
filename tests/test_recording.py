@@ -1,4 +1,5 @@
 import csv
+import json
 import pathlib
 import socket
 import struct
@@ -14,6 +15,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).parents[1] / "hub"), str(pathlib.Path
 import recording  # noqa: E402
 from fake_phone import FakePhone  # noqa: E402
 from hub import Hub  # noqa: E402
+from link import HEADER  # noqa: E402
 
 
 def until(test, seconds=10):
@@ -95,6 +97,33 @@ class RecordingTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             self.post("/record/on", Origin="http://evil.example")
         self.assertEqual(self.tapes(), [])
+
+
+class PlayerTest(unittest.TestCase):
+    def play(self, loop):
+        with tempfile.TemporaryDirectory() as d:
+            tape = recording.Recorder(pathlib.Path(d) / "r")
+            for n in range(3):
+                tape.put("T", 0, n * 10_000_000, {"n": n})
+            tape.close()
+            p = recording.Player(tape.path, "tok", 0, loop=loop)
+            self.addCleanup(p.close)
+            got, s = [], socket.create_connection(("127.0.0.1", p.port), 3)
+            with s, s.makefile("rb") as f:
+                s.sendall(b"HITL1 tok\n")
+                while len(got) < 7:
+                    if len(head := f.read(HEADER.size)) < HEADER.size:
+                        got.append("end")
+                        break
+                    size, kind, _ = HEADER.unpack(head)
+                    body = f.read(size)
+                    if kind == b"T":
+                        got.append(json.loads(body)["n"])
+            return got
+
+    def test_ends_or_begins_again(self):
+        self.assertEqual(self.play(False), [0, 1, 2, "end"])
+        self.assertEqual(self.play(True), [0, 1, 2, 0, 1, 2, 0])
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import android.os.Looper
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.common.error.IDJIError
 import dji.v5.manager.aircraft.waypoint3.WaylineExecutingInfoListener
+import dji.v5.manager.aircraft.waypoint3.WaypointActionListener
 import dji.v5.manager.aircraft.waypoint3.WaypointMissionExecuteStateListener
 import dji.v5.manager.aircraft.waypoint3.WaypointMissionManager
 import dji.v5.manager.aircraft.waypoint3.model.WaylineExecutingInfo
@@ -25,7 +26,6 @@ object Mission {
     var folder: File? = null
     private var file: File? = null
     private var count = 0
-    private var listening = false
 
     private val manager get() = WaypointMissionManager.getInstance()
     private val name get() = file?.nameWithoutExtension.orEmpty()
@@ -66,6 +66,7 @@ object Mission {
     fun start(refuse: (File) -> String?, done: (String?) -> Unit = {}) {
         val f = file ?: return done("no mission on the aircraft")
         refuse(f)?.let { no -> return done(no).also { LinkLog.w("link: mission start: $no") } }
+        listen()
         manager.startMission(name, manager.getAvailableWaylineIDs(f.path), answer("start $name", done))
     }
 
@@ -84,20 +85,35 @@ object Mission {
         Handler(Looper.getMainLooper()).postDelayed({ once() }, 2000)
     }
 
-    private fun listen() {
-        if (listening) return
-        listening = true
-        manager.addWaypointMissionExecuteStateListener(WaypointMissionExecuteStateListener { state ->
-            values["MissionState"] = state.name
-            LinkLog.i("link: mission state ${state.name}")
-        })
-        manager.addWaylineExecutingInfoListener(object : WaylineExecutingInfoListener {
-            override fun onWaylineExecutingInfoUpdate(info: WaylineExecutingInfo) {
-                if (values.put("MissionWaypoint", info.currentWaypointIndex) != info.currentWaypointIndex) LinkLog.i("link: mission waypoint ${info.currentWaypointIndex}")
-            }
+    private val state = WaypointMissionExecuteStateListener { state ->
+        values["MissionState"] = state.name
+        LinkLog.i("link: mission state ${state.name}")
+    }
+    private val info = object : WaylineExecutingInfoListener {
+        override fun onWaylineExecutingInfoUpdate(info: WaylineExecutingInfo) {
+            if (values.put("MissionWaypoint", info.currentWaypointIndex) != info.currentWaypointIndex) LinkLog.i("link: mission waypoint ${info.currentWaypointIndex}")
+        }
 
-            override fun onWaylineExecutingInterruptReasonUpdate(error: IDJIError?) = LinkLog.w("link: mission interrupted: $error")
-        })
+        override fun onWaylineExecutingInterruptReasonUpdate(error: IDJIError?) = LinkLog.w("link: mission interrupted: $error")
+    }
+    private val actions = object : WaypointActionListener {
+        override fun onExecutionStart(actionId: Int) = Unit
+        override fun onExecutionStart(actionGroup: Int, actionId: Int) = LinkLog.i("link: mission action $actionGroup/$actionId begins")
+        override fun onExecutionFinish(actionId: Int, error: IDJIError?) = Unit
+        override fun onExecutionFinish(actionGroup: Int, actionId: Int, error: IDJIError?) = LinkLog.i("link: mission action $actionGroup/$actionId ends ${error ?: "ok"}")
+    }
+
+    /**
+     * Anew before every upload and start: the SDK stops calling once the aircraft was off, for a new battery,
+     * and then nobody here knows that a mission is running. A stick moved on the remote has to end it.
+     */
+    private fun listen() {
+        manager.removeWaypointMissionExecuteStateListener(state)
+        manager.addWaypointMissionExecuteStateListener(state)
+        manager.removeWaylineExecutingInfoListener(info)
+        manager.addWaylineExecutingInfoListener(info)
+        manager.removeWaypointActionListener(actions)
+        manager.addWaypointActionListener(actions)
     }
 
     private fun answer(what: String, done: (String?) -> Unit) = object : CommonCallbacks.CompletionCallback {

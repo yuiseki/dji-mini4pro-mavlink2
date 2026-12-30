@@ -49,6 +49,26 @@ class HubTest(unittest.TestCase):
         self.assertGreater(phone_ns, 0)
         self.assertEqual(t["ProductType"], "DJI_MINI_4_PRO")
 
+    def test_a_place_that_makes_no_sense_does_not_end_the_telemetry(self):
+        for bad in (None, {"latitude": None, "longitude": None}, {"latitude": float("nan"), "longitude": 1.0}, "nowhere"):
+            with self.subTest(bad):
+                self.phone.remote = {"AircraftLocation3D": bad}
+                time.sleep(0.3)
+                self.phone.remote = {}
+                seen = []
+                tell, self.hub.tell = self.hub.tell, lambda what: (seen.append(what), tell(what))
+                self.until(lambda: any(x.get("alt") is not None and x.get("xy") for x in seen))
+                self.hub.tell = tell
+
+    def test_a_recording_that_cannot_start_does_not_cost_the_link(self):
+        self.hub.records = pathlib.Path("/proc/nowhere")
+        self.phone.alt = 2.0  # the motors run
+        self.until(lambda: any("recording" in str(e) for e in self.hub.recent))
+        phone = self.hub.phone
+        time.sleep(1)
+        self.assertIsNotNone(phone)
+        self.assertIs(self.hub.phone, phone)
+
     def look(self):
         s = socket.create_connection(("127.0.0.1", self.hub.pilot_port), 3)
         s.sendall(b"HITL1 tok look\n")
@@ -87,8 +107,10 @@ class HubTest(unittest.TestCase):
         self.until(lambda: not self.hub.lookers)
 
     def test_page_gets_pictures(self):
-        with self.get("/video") as r:
-            self.assertIn(b"\xff\xd8", r.read(4000))
+        for path, kind in (("/video", "multipart/x-mixed-replace"), ("/frames", "application/octet-stream")):
+            with self.get(path) as r:
+                self.assertTrue(r.headers["Content-Type"].startswith(kind))
+                self.assertIn(b"\xff\xd8", r.read(4000))
 
     def test_page_hears_when_pictures_stop_and_when_telemetry_stops(self):
         hub = Hub("127.0.0.1", "tok", 1, 0, 0)  # not started: nothing arrives but what is put in here

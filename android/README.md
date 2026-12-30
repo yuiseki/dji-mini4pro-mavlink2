@@ -2,7 +2,7 @@
 
 Runs on the phone that is plugged into the RC-N2. It sends the live picture and the telemetry to a computer and, when a person allows it, flies what the computer asks for, within limits.
 
-**State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and with a newer version also missions) and its simulator (missions, return) inside DJI's sample app. This app on its own builds and passes its tests, but **has not been run with an aircraft yet**. Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only. The text on its screen is Japanese.
+**State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and missions) and its simulator (missions, return) inside DJI's sample app. This app on its own builds and passes its tests, but **has not been run with an aircraft yet**. Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only. The text on its screen is Japanese.
 
 ## Build
 

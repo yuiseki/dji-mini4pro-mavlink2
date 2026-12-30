@@ -2,8 +2,9 @@
 
 A recording is a directory:
   video.mjpeg   the pictures, one JPEG after the other
+  video.h264    or the coded pictures of an H.264 video, a tenth of the size; reading them needs video.py
   log.jsonl     one line for each thing that arrived or was sent, in order. `at` is this computer's
-                clock in ns, `phone` the phone's. k is J (a picture: where it is in video.mjpeg),
+                clock in ns, `phone` the phone's. k is J (a picture: where it is in video.mjpeg) or F (the same in video.h264),
                 T telemetry, E an event, R an answer, cmd a velocity, act an action, seen what a policy saw
 
   python recording.py info DIR
@@ -39,7 +40,7 @@ class Recorder:
         self.thread.start()
 
     def put(self, kind, phone, at, body):
-        """body is the bytes of the JPEG for J, and anything JSON can hold for the rest."""
+        """body is the bytes of the JPEG for J, those of the message F (see link/LinkServer.kt) for F, and anything JSON can hold for the rest."""
         try:
             self.waiting.put_nowait((kind, phone, at, body))
         except queue.Full:
@@ -50,7 +51,7 @@ class Recorder:
         self.thread.join()
 
     def _write(self):
-        with open(self.path / "video.mjpeg", "wb") as video, open(self.path / "log.jsonl", "w") as log:
+        with open(self.path / "video.mjpeg", "wb") as video, open(self.path / "video.h264", "wb") as coded, open(self.path / "log.jsonl", "w") as log:
             while (item := self.waiting.get()) is not None:
                 kind, phone, at, body = item
                 line = {"k": kind, "at": at}
@@ -59,6 +60,10 @@ class Recorder:
                 if kind == "J":
                     line.update(byte=video.tell(), size=len(body))
                     video.write(body)
+                    self.bytes += len(body)
+                elif kind == "F":
+                    line.update(byte=coded.tell(), size=len(body) - 1, key=body[0])
+                    coded.write(body[1:])
                     self.bytes += len(body)
                 else:
                     line["v"] = body
@@ -70,9 +75,10 @@ class Recorder:
 
 
 def read(path):
-    """Yields (kind, at, phone or None, body) in order; the body of J is the JPEG."""
-    path = pathlib.Path(path)
-    with open(path / "video.mjpeg", "rb") as video, open(path / "log.jsonl") as log:
+    """Yields (kind, at, phone or None, body) in order; the body of J is the JPEG. Pictures of a video come as J too, from its first key frame on."""
+    path, film = pathlib.Path(path), None
+    coded = path / "video.h264"  # recordings made before 2026-12-28 have none
+    with open(path / "video.mjpeg", "rb") as video, open(coded if coded.exists() else os.devnull, "rb") as coded, open(path / "log.jsonl") as log:
         for text in log:
             try:
                 x = json.loads(text)
@@ -81,6 +87,16 @@ def read(path):
             if x["k"] == "J":
                 video.seek(x["byte"])
                 yield "J", x["at"], x.get("phone"), video.read(x["size"])
+            elif x["k"] == "F":
+                if not film:
+                    from video import Film
+                    film = Film()
+                coded.seek(x["byte"])
+                try:
+                    for jpeg in film.jpegs(bytes([x["key"]]) + coded.read(x["size"])):
+                        yield "J", x["at"], x.get("phone"), jpeg
+                except ValueError:
+                    pass  # goes on at the next key frame
             else:
                 yield x["k"], x["at"], x.get("phone"), x["v"]
 
@@ -154,8 +170,8 @@ def export(path):
 class Player:
     """Stands in for the phone and plays a recording to whoever connects. Takes no commands."""
 
-    def __init__(self, path, token, port=47101, speed=1.0):
-        self.path, self.token, self.speed = path, token, speed
+    def __init__(self, path, token, port=47101, speed=1.0, loop=False):
+        self.path, self.token, self.speed, self.loop = path, token, speed, loop
         self.server = socket.create_server(("127.0.0.1", port))
         self.port = self.server.getsockname()[1]
         threading.Thread(target=self._accept, daemon=True).start()
@@ -181,14 +197,21 @@ class Player:
         def play():
             try:
                 send(b"H", b'{"link":1}')
-                began = first = None
-                for kind, at, _, body in read(self.path):
-                    if kind not in "JTER":
-                        continue
-                    if first is None:
-                        began, first = time.monotonic(), at
-                    time.sleep(max(0.0, began + (at - first) / 1e9 / self.speed - time.monotonic()))
-                    send(kind.encode(), body if kind == "J" else json.dumps(body).encode())
+                while True:
+                    began = first = None
+                    for kind, at, _, body in read(self.path):
+                        if kind not in "JTER":
+                            continue
+                        if first is None:
+                            began, first = time.monotonic(), at
+                        time.sleep(max(0.0, began + (at - first) / 1e9 / self.speed - time.monotonic()))
+                        send(kind.encode(), body if kind == "J" else json.dumps(body).encode())
+                    if not self.loop or first is None:
+                        break
+            except OSError:
+                pass
+            try:
+                s.shutdown(socket.SHUT_RDWR)  # close() alone would leave it open while pings are still read
             except OSError:
                 pass
             s.close()
@@ -209,11 +232,12 @@ if __name__ == "__main__":
     a.add_argument("path", type=pathlib.Path)
     a.add_argument("--port", type=int, default=47101)
     a.add_argument("--speed", type=float, default=1.0)
+    a.add_argument("--loop", action="store_true", help="play it again and again")
     a = a.parse_args()
     if a.what == "info":
         print(info(a.path))
     elif a.what == "export":
         export(a.path)
     else:
-        print("playing on 127.0.0.1", Player(a.path, os.environ["HITL_TOKEN"], a.port, a.speed).port, flush=True)
+        print("playing on 127.0.0.1", Player(a.path, os.environ["HITL_TOKEN"], a.port, a.speed, a.loop).port, flush=True)
         threading.Event().wait()

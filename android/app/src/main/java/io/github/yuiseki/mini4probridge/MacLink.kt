@@ -16,6 +16,8 @@ import dji.sdk.keyvalue.value.common.Attitude
 import dji.sdk.keyvalue.value.common.LocationCoordinate2D
 import dji.sdk.keyvalue.value.common.LocationCoordinate3D
 import dji.sdk.keyvalue.value.flightcontroller.FlightControlAuthorityChangeReason
+import dji.v5.manager.diagnostic.DJIDeviceHealthInfoChangeListener
+import dji.v5.manager.diagnostic.DeviceHealthManager
 import dji.v5.manager.aircraft.virtualstick.VirtualStickManager
 import dji.v5.manager.aircraft.virtualstick.VirtualStickState
 import dji.v5.manager.aircraft.virtualstick.VirtualStickStateListener
@@ -32,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  *   adb shell am broadcast -a io.github.yuiseki.mini4probridge.LINK -p io.github.yuiseki.mini4probridge \
  *       --es cmd start --es token <secret> [--ei port 47101] [--ei width 480] [--ei fps 30] [--ei quality 50] \
+ *       [--es clip <file on the phone>]  plays raw NV21 pictures of 1920 x 1080 instead of the camera's; reading only
  *       [--es preset read|sim|garden|field]   or by hand:
  *       [--ez fly true --ef speed 1 --ef climb 0.5 --ef yaw 30 --ef floor 1 --ef ceiling 10 --ef radius 20 [--ez real true]]
  *   adb shell am broadcast ... --es cmd sim_start  (and sim_stop, after `start`)
@@ -50,19 +53,20 @@ class MacLink private constructor(
     port: Int,
     token: String,
     private val maxWidth: Int,
-    fps: Int,
+    private val fps: Int,
     private val quality: Int,
     limits: Limits?,
     private val real: Boolean,
     private val missions: MissionLimits?,
+    private val clip: File?,
 ) {
     private val pilot: Pilot? = limits?.let { l ->
         Pilot(DjiAircraft, l, SystemClock::elapsedRealtime, ::takeOffBlocked) { say("pilot", it) }
     }
-    private val server: LinkServer = LinkServer(port, token, SystemClock::elapsedRealtimeNanos, { LinkLog.i("link: $it") }, null, pilot?.let(::sink))
+    private val server: LinkServer = LinkServer(port, token, SystemClock::elapsedRealtimeNanos, { LinkLog.i("link: $it") }, null, pilot?.let(::sink), ::wish)
     private val keys = AircraftValues { name, value ->
         if (name in EVENTS) say(name, value)
-        if (name in BUTTONS && value == true && onMission) pilot?.missionInterrupted("button on the remote")
+        if (name in BUTTONS && value == true && onMission) pilot?.let { takeOver(it, "button on the remote") }
     }
     private val values = keys.values
     // Its own thread, so that a busy screen does not hold up the commands to the aircraft.
@@ -70,6 +74,12 @@ class MacLink private constructor(
     private val handler = Handler(loop.looper)
     private val encoder = Executors.newSingleThreadExecutor()
     private val encoding = AtomicBoolean(false)
+
+    @Volatile
+    private var wanted: VideoWish? = null
+
+    // Belongs to the thread of [encoder].
+    private var video: H264? = null
     private val minGapNanos = 1_000_000_000L / fps * 9 / 10
     private var lastFrame = 0L
     private val flat = FlatEarth()
@@ -154,6 +164,11 @@ class MacLink private constructor(
         override fun disconnected() = LinkLog.i("link: the computer is gone")
     }
 
+    private fun takeOver(pilot: Pilot, reason: String) {
+        pilot.missionInterrupted(reason)
+        if (pilot.pauseMission(Mission.values["MissionState"])) Mission.pause {}
+    }
+
     private fun feed(pilot: Pilot) {
         val at = values["AircraftLocation3D"] as? LocationCoordinate3D
         val attitude = values["AircraftAttitude"] as? Attitude
@@ -164,8 +179,8 @@ class MacLink private constructor(
         }
         val stick = STICKS.maxOf { Math.abs(values[it] as? Int ?: 0) }
         pilot.remoteStick(stick)
-        // Whoever moves a stick wants the aircraft: the mission lets go of it. The pause button does that by itself.
-        if (onMission && pilot.steers(stick) && pilot.missionInterrupted("stick moved on the remote")) Mission.pause {}
+        // Whoever moves a stick wants the aircraft: the mission lets go of it, also when a button was pressed before.
+        if (onMission && pilot.steers(stick)) takeOver(pilot, "stick moved on the remote")
         // Values above are the last ones heard, so a lost aircraft has to be noticed here.
         if (values["Connection"] == false) pilot.authorityLost("no connection to the aircraft")
         pilot.tick()
@@ -178,6 +193,13 @@ class MacLink private constructor(
             say("authority", reason.name)
             if (reason != FlightControlAuthorityChangeReason.MSDK_REQUEST) pilot?.authorityLost(reason.name)
         }
+    }
+
+    /** What the aircraft complains about, such as heat. It can go home by itself for it, and says why nowhere else. */
+    private val health = DJIDeviceHealthInfoChangeListener { infos ->
+        val now = infos.orEmpty().map { "${it.informationCode()} ${it.warningLevel()} ${it.title()}: ${it.description()}" }.distinct().sorted()
+        if (now != values["Health"]) say("Health", now)
+        values["Health"] = now
     }
 
     private val telemetry = object : Runnable {
@@ -202,17 +224,19 @@ class MacLink private constructor(
             if (!server.hasClient || now - lastFrame < minGapNanos) return
             if (!encoding.compareAndSet(false, true)) return // still busy with the one before
             lastFrame = now
-            val small = Nv21.shrink(frameData, offset, length, width, height, maxWidth)
+            val small = Nv21.shrink(frameData, offset, length, width, height, wanted?.width ?: maxWidth)
             if (small == null) {
                 encoding.set(false)
                 return
             }
             encoder.execute {
                 try {
-                    val out = ByteArrayOutputStream(64 * 1024)
-                    YuvImage(small.data, ImageFormat.NV21, small.width, small.height, null)
-                        .compressToJpeg(Rect(0, 0, small.width, small.height), quality, out)
-                    server.sendPicture(out.toByteArray(), now)
+                    if (wanted == null || !film(small, now)) {
+                        val out = ByteArrayOutputStream(64 * 1024)
+                        YuvImage(small.data, ImageFormat.NV21, small.width, small.height, null)
+                            .compressToJpeg(Rect(0, 0, small.width, small.height), quality, out)
+                        server.sendPicture(out.toByteArray(), now)
+                    }
                 } finally {
                     encoding.set(false)
                 }
@@ -220,12 +244,67 @@ class MacLink private constructor(
         }
     }
 
+    /** Another wish means another encoder; the same one again, a key frame. */
+    private fun wish(w: VideoWish?) {
+        val new = w?.let { VideoWish(it.width.coerceIn(160, 1920), it.kbits.coerceIn(200, 20_000)) }
+        later {
+            if (new == null || new != wanted) {
+                video?.close()
+                video = null
+                if (new != wanted) LinkLog.i("link: video ${new ?: "as JPEG"}")
+                wanted = new
+            } else video?.key()
+        }
+    }
+
+    /** False when there is no encoder for it: then it goes on with JPEG. */
+    private fun film(p: Nv21, time: Long): Boolean {
+        try {
+            if (video?.fits(p) == false) {
+                video?.close()
+                video = null
+            }
+            val v = video ?: H264(p.width, p.height, wanted!!.kbits, fps, ::filmed).also { video = it }
+            v.put(p, time)
+            return true
+        } catch (e: Exception) {
+            LinkLog.w("link: no H.264: $e")
+            video?.close()
+            video = null
+            wanted = null
+            return false
+        }
+    }
+
+    private fun filmed(coded: ByteArray, key: Boolean, time: Long) {
+        if (server.sendVideo(coded, key, time)) return
+        // One was left out. Asks once a picture at most, and never from here: this is the encoder's own thread.
+        later { video?.key() }
+    }
+
+    private fun later(what: () -> Unit) = try { encoder.execute(what) } catch (_: java.util.concurrent.RejectedExecutionException) {} // stopped
+
+    /** For trying the way to the computer without an aircraft. */
+    private fun play(file: File) = Thread({
+        val size = 1920 * 1080 * 3 / 2
+        val all = java.io.RandomAccessFile(file, "r").use { f -> f.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, f.length()) }
+        val one = ByteArray(size)
+        var n = 0
+        while (!loop.isInterrupted && loop.isAlive && all.capacity() >= size) {
+            all.position(n++ % (all.capacity() / size) * size)
+            all.get(one)
+            frames.onFrame(one, 0, size, 1920, 1080, FrameFormat.NV21)
+            Thread.sleep(33)
+        }
+    }, "link-clip").apply { isDaemon = true }.start()
+
     private fun start() {
         server.start()
         keys.start()
-        MediaDataCenter.getInstance().cameraStreamManager
-            .addFrameListener(ComponentIndexType.LEFT_OR_MAIN, FrameFormat.NV21, frames)
+        if (clip != null) play(clip)
+        else MediaDataCenter.getInstance().cameraStreamManager.addFrameListener(ComponentIndexType.LEFT_OR_MAIN, FrameFormat.NV21, frames)
         VirtualStickManager.getInstance().setVirtualStickStateListener(authority)
+        DeviceHealthManager.getInstance().addDJIDeviceHealthInfoChangeListener(health)
         handler.post(telemetry)
         LinkLog.i("link: started port=${server.port} width<=$maxWidth quality=$quality fly=${pilot != null} real=$real")
     }
@@ -240,8 +319,10 @@ class MacLink private constructor(
         handler.removeCallbacks(telemetry)
         VirtualStickManager.getInstance().removeVirtualStickStateListener(authority)
         MediaDataCenter.getInstance().cameraStreamManager.removeFrameListener(frames)
+        DeviceHealthManager.getInstance().removeDJIDeviceHealthInfoChangeListener(health)
         keys.stop()
         server.stop()
+        encoder.execute { video?.close() }
         encoder.shutdown()
         loop.quitSafely()
         LinkLog.i("link: stopped")
@@ -285,6 +366,12 @@ class MacLink private constructor(
                     return null
                 }
             }
+            val limits = preset?.limits ?: if (intent.getBooleanExtra("fly", false)) limits(intent) else null
+            val clip = intent.getStringExtra("clip")?.let(::File)
+            if (clip != null && (limits != null || !clip.canRead())) {
+                LinkLog.w("link: a clip is for reading only, and has to be there")
+                return null
+            }
             return try {
                 MacLink(
                     intent.getIntExtra("port", 47101),
@@ -292,9 +379,10 @@ class MacLink private constructor(
                     intent.getIntExtra("width", 480).coerceIn(160, 1920),
                     intent.getIntExtra("fps", 30).coerceIn(1, 30),
                     intent.getIntExtra("quality", 50).coerceIn(10, 95),
-                    preset?.limits ?: if (intent.getBooleanExtra("fly", false)) limits(intent) else null,
+                    limits,
                     preset?.real ?: intent.getBooleanExtra("real", false),
                     preset?.mission?.takeIf { intent.getBooleanExtra(ON_SCREEN, false) },
+                    clip,
                 ).also { it.start() }
             } catch (e: java.io.IOException) {
                 LinkLog.w("link: cannot start: $e")

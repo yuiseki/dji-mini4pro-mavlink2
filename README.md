@@ -82,7 +82,7 @@ The survey was planned by [DroneTM](https://github.com/hotosm/drone-tm) and expo
 
 Not covered by these flights:
 
-- **The app in `android/` on its own.** It has not been run with an aircraft yet. What flew was a newer version of the same code inside DJI's sample app, with a newer hub. The bridge in `src/` was the one here. **The newer app keeps asking a mission to stop until the aircraft confirms it; the app here does not do that yet.**
+- **The app in `android/` on its own.** It has not been run with an aircraft yet. What flew was the same link, limits and mission code inside DJI's sample app. The bridge in `src/` was the one here, and the hub the one here plus a program that recognises people.
 - "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
 - Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
 - Wind, longer distances, other phones, other aircraft.

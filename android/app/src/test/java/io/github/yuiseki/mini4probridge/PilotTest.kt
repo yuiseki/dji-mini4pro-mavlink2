@@ -214,6 +214,20 @@ class PilotTest {
         assertEquals(2, resumed)
     }
 
+    /** The button was pressed, the mission went on, and then the person moved a stick: that has to count too. */
+    @Test
+    fun aMissionIsAskedToStopUntilItDoes() {
+        pilot.missionInterrupted("button on the remote")
+        assertTrue(pilot.pauseMission("EXECUTING"))
+        now += 100
+        assertFalse(pilot.pauseMission("EXECUTING"))
+        now += Pilot.PAUSE_AGAIN_MS
+        assertTrue(pilot.pauseMission("EXECUTING"))
+        now += Pilot.PAUSE_AGAIN_MS
+        assertFalse(pilot.pauseMission("INTERRUPTED"))
+        assertTrue(pilot.pauseMission("ENTER_WAYLINE"))
+    }
+
     @Test
     fun theCameraAnswersWhoeverFlies() {
         engage()

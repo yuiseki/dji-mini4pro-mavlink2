@@ -14,11 +14,14 @@ class OutMessage(val type: Char, val time: Long, val body: ByteArray)
 /**
  * What waits to be sent. Small messages keep their order and go first; of the pictures
  * only the newest waits, so a slow network makes the video jump instead of lag.
+ * A video has pictures that build on the one before. When too many wait, all of them go, and it starts again at a key frame.
  */
 class Outbox(private val maxMessages: Int = 200) {
     private val lock = Object()
     private val messages = ArrayDeque<OutMessage>()
     private var picture: OutMessage? = null
+    private val video = ArrayDeque<OutMessage>()
+    private var broken = true
     private var closed = false
 
     var droppedPictures = 0
@@ -36,18 +39,41 @@ class Outbox(private val maxMessages: Int = 200) {
         lock.notifyAll()
     }
 
+    /** False: this one is lost, and nothing can be shown before the next key frame. */
+    fun video(coded: ByteArray, key: Boolean, time: Long): Boolean = synchronized(lock) {
+        if (key) broken = false else if (video.size >= MAX_VIDEO) broken = true
+        if (key && video.size >= MAX_VIDEO || broken) {
+            droppedPictures += video.size
+            video.clear()
+        }
+        if (broken) {
+            droppedPictures++
+            return false
+        }
+        video.addLast(OutMessage('F', time, byteArrayOf(if (key) 1 else 0) + coded))
+        lock.notifyAll()
+        return true
+    }
+
     /** Waits for the next message. Null once closed. */
     fun take(): OutMessage? = synchronized(lock) {
-        while (!closed && messages.isEmpty() && picture == null) lock.wait()
+        while (!closed && messages.isEmpty() && picture == null && video.isEmpty()) lock.wait()
         if (closed) return null
-        messages.removeFirstOrNull() ?: picture.also { picture = null }
+        messages.removeFirstOrNull() ?: video.removeFirstOrNull() ?: picture.also { picture = null }
     }
 
     fun close() = synchronized(lock) {
         closed = true
         lock.notifyAll()
     }
+
+    private companion object {
+        const val MAX_VIDEO = 4
+    }
 }
+
+/** What the computer wants to see. No wish: single JPEGs, as at the start. */
+data class VideoWish(val width: Int, val kbits: Int)
 
 /** Takes what the computer asks for. Called on the connection's own thread. */
 interface CommandSink {
@@ -64,8 +90,9 @@ interface CommandSink {
  *
  * The computer opens with "HITL1 <token>\n". After that every message to it is
  * length (int), type (one byte), time (long, [clock]), body; big endian.
- * H hello, J a JPEG, T telemetry, E an event, P the answer to a ping.
+ * H hello, J a JPEG, F a picture of an H.264 video (one byte, 1 for a key frame, then Annex B), T telemetry, E an event, P the answer to a ping.
  * A ping is 'P' and 8 bytes, which come back as the body.
+ * 'M', width (int), kbit/s (int) asks for H.264, and again for a key frame; 0 and 0 for JPEG. Nobody gets it without asking.
  *
  * With a sink there are three more, and R answers them:
  * 'V', seq (int), forward, right, up (m/s), yaw rate (deg/s) as doubles
@@ -79,6 +106,7 @@ class LinkServer(
     private val log: (String) -> Unit,
     address: InetAddress? = null,
     private val commands: CommandSink? = null,
+    private val video: ((VideoWish?) -> Unit)? = null,
 ) {
     private val listener = ServerSocket(port, 1, address)
     val port: Int get() = listener.localPort
@@ -110,6 +138,9 @@ class LinkServer(
         client?.box?.picture(jpeg, time)
     }
 
+    /** False when it was left out. */
+    fun sendVideo(coded: ByteArray, key: Boolean, time: Long): Boolean = client?.box?.video(coded, key, time) ?: true
+
     private fun handle(socket: Socket) {
         var mine: Client? = null
         try {
@@ -136,14 +167,18 @@ class LinkServer(
                 client?.let { drop(it) }
                 client = c
             }
+            video?.invoke(null)
             mine = c
             log("connected ${socket.inetAddress}")
-            c.box.message('H', "{\"link\":1}".toByteArray(), clock())
+            c.box.message('H', (if (video == null) "{\"link\":1}" else "{\"link\":1,\"h264\":1}").toByteArray(), clock())
             thread("link-send") { send(c) }
             while (true) {
                 val kind = input.readByte().toInt().toChar()
                 if (kind == 'P') {
                     c.box.message('P', ByteArray(8).also { input.readFully(it) }, clock())
+                } else if (kind == 'M' && video != null) {
+                    val wish = VideoWish(input.readInt(), input.readInt())
+                    if (client === c) video.invoke(wish.takeIf { it.kbits > 0 })
                 } else if (kind == 'V' && commands != null) {
                     val seq = input.readInt()
                     val v = Velocity(input.readDouble(), input.readDouble(), input.readDouble(), input.readDouble())

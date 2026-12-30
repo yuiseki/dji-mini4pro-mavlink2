@@ -8,6 +8,7 @@ aircraft flies.
 """
 import argparse
 import base64
+import io
 import json
 import math
 import os
@@ -16,6 +17,7 @@ import struct
 import threading
 import time
 from collections import deque
+from fractions import Fraction
 
 PICTURE = base64.b64decode("/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCA"
                            "gICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABNAAEBAAAAAAAAAAAAAAAAAAAABgEBAQEAAAAAAAAAAAAAAAAAAAUHEAEAAAAAAAAAAAAAAAAA"
@@ -32,7 +34,11 @@ class FakePhone:
         self.n = self.e = self.alt = self.yaw = 0.0
         self.v = [0.0] * 4
         self.auto, self.gimbal, self.remote_battery, self.file = None, 0.0, 80, None
+        self.h264, self.wish, self.garble = False, None, False  # offers a video; what was asked for; sends rubbish instead
+        self.hold_back = 0.0  # seconds the network keeps a picture
         self.engaged = self.latched = False
+        self.remote = {}  # what the person does with the remote: sticks, buttons, mode switch
+        self.deaf = False  # the telemetry stops, the pictures go on
         self.command, self.command_at = (0.0,) * 4, 0.0
         self.actions, self.photos, self.running = [], 0, True
         threading.Thread(target=self._accept, daemon=True).start()
@@ -41,6 +47,17 @@ class FakePhone:
     def close(self):
         self.running = False
         self.server.close()
+
+    def _film(self, jpeg):
+        """Every picture a key frame: enough to try the way through the hub."""
+        if self.garble:
+            return [b"\0\0\0\1rubbish"]
+        import av
+        from PIL import Image
+        picture = av.VideoFrame.from_image(Image.open(io.BytesIO(jpeg)))
+        c = av.CodecContext.create("libx264", "w")
+        c.width, c.height, c.pix_fmt, c.time_base, c.options = picture.width, picture.height, "yuv420p", Fraction(1, 30), {"tune": "zerolatency", "preset": "ultrafast"}
+        return [b"".join(bytes(p) for p in [*c.encode(picture.reformat(format="yuv420p")), *c.encode(None)])]
 
     def _physics(self):
         last = time.monotonic()
@@ -73,7 +90,7 @@ class FakePhone:
                 "AircraftAttitude": {"pitch": round(-8 * self.v[0], 1), "roll": round(8 * self.v[1], 1), "yaw": self.yaw}, "GoHomeState": "IDLE",
                 "ChargeRemainingInPercent": 90, "BatteryInfo": {"batteryPercent": self.remote_battery}, "FlightModeString": "FAKE", "GPSSignalLevel": "LEVEL_5",
                 "FCFlightMode": {"takeoff": "AUTO_TAKE_OFF", "land": "AUTO_LANDING"}.get(self.auto, "JOYSTICK" if self.engaged else "GPS_ATTI"), "IsHomeLocationSet": True, "GPSSatelliteCount": 15,
-                "GoHomeHeight": 20, "simulator": self.sim, "real": not self.sim, "ProductType": "DJI_MINI_4_PRO", "Connection": True}
+                "GoHomeHeight": 20, "simulator": self.sim, "real": not self.sim, "ProductType": "DJI_MINI_4_PRO", "Connection": True, "RemoteControllerFlightMode": "P", **self.remote}
 
     def _ned(self):
         h = math.radians(self.yaw)
@@ -146,21 +163,32 @@ class FakePhone:
                 while alive[0] and self.running:
                     with self.lock:
                         waiting.append((time.monotonic(), PICTURE))
+                        hold = self.hold_back
                         state = json.dumps(self._state()).encode()
-                    send(b"T", state)
-                    while waiting and time.monotonic() - waiting[0][0] >= self.delay:
+                    if not self.deaf:
+                        send(b"T", state)
+                    while waiting and time.monotonic() - waiting[0][0] >= self.delay + hold:
                         at, jpeg = waiting.popleft()
-                        send(b"J", jpeg, int((at + self.delay) * 1e9))
+                        at = int((at + self.delay) * 1e9)
+                        if self.wish:
+                            for coded in self._film(jpeg):
+                                send(b"F", b"\1" + coded, at)
+                        else:
+                            send(b"J", jpeg, at)
                     time.sleep(0.05)
             except OSError:
                 pass
 
-        send(b"H", b'{"link":1}')
+        self.wish = None
+        send(b"H", b'{"link":1,"h264":1}' if self.h264 else b'{"link":1}')
         threading.Thread(target=stream, daemon=True).start()
         try:
             while kind := f.read(1):
                 if kind == b"P":
                     send(b"P", f.read(8))
+                elif kind == b"M" and self.h264:
+                    wish = struct.unpack(">ii", f.read(8))
+                    self.wish = wish if wish[1] else None
                 elif kind == b"V":
                     _, *v = struct.unpack(">idddd", f.read(36))
                     with self.lock:

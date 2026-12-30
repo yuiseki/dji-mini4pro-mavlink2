@@ -223,6 +223,17 @@ class Pilot(
         return true
     }
 
+    private var pauseAskedAt: Long? = null
+
+    /** Whether to ask (again) for a stop of the mission: as long as somebody steers and the aircraft has not said that it stopped. */
+    @Synchronized
+    fun pauseMission(state: Any?): Boolean {
+        val now = clockMs()
+        if (state == "INTERRUPTED" || pauseAskedAt?.let { now - it < PAUSE_AGAIN_MS } == true) return false
+        pauseAskedAt = now
+        return true
+    }
+
     /** A mission takes off by itself, so the same things speak against it. */
     @Synchronized
     fun mission(done: (String?) -> Unit, start: () -> Unit) {
@@ -270,6 +281,7 @@ class Pilot(
         const val COMMAND_MS = 400L
         const val GIVE_UP_MS = 3000L
         const val STATE_MS = 1000L
+        const val PAUSE_AGAIN_MS = 500L
         const val STICK_TAKEOVER = 100
         const val LATCHED = "the remote has control, unlock on the phone"
     }

@@ -3,13 +3,14 @@
   HITL_TOKEN=... python hub.py <phone address>          then open http://127.0.0.1:8088
   HITL_TOKEN=... dji-mini4pro-mavlink2 --hub 127.0.0.1:47102 ...
 
-It records to --record DIR (see recording.py): from 5 s before the motors start to 5 s after they
+It records to --record DIR (see recording.py): from 5 s or a little more before the motors start to 5 s after they
 stop, and whenever the button on the page says so.
 
 That program speaks to the hub as it would to the phone, and there is one place for it. The hub never
 makes up a command: when the program goes away, so do its commands, and the phone stops the aircraft.
 When the phone goes away the hub drops the program. One that says "look" after the token gets the telemetry only and takes nobody's
-place. Everything listens on this computer only. The page shows metres from take-off, not
+place. Where PyAV is installed (see video.py) it asks the phone for H.264 and hands on JPEGs made from it; when no
+picture comes out of that, it goes back to the phone's own JPEGs. Everything listens on this computer only. The page shows metres from take-off, not
 coordinates.
 """
 import argparse
@@ -19,14 +20,21 @@ import math
 import os
 import pathlib
 import queue
+import signal
 import socket
 import struct
+import sys
 import threading
 import time
 from collections import deque
 
 from link import HEADER, Clock
 from recording import Recorder
+
+try:
+    from video import Film
+except ImportError:
+    Film = None  # no PyAV here: the phone goes on sending single JPEGs
 
 PAGE = pathlib.Path(__file__).with_name("dashboard.html")
 
@@ -70,7 +78,7 @@ class Box:
 
 
 class Hub:
-    def __init__(self, host, token, port=47101, pilot_port=47102, page_port=8088, record=None):
+    def __init__(self, host, token, port=47101, pilot_port=47102, page_port=8088, record=None, video=(1920, 2500)):
         self.records, self.tape, self.tape_lock = record and pathlib.Path(record), None, threading.Lock()
         self.before, self.by_hand, self.still = deque(), False, None
         self.hosts, self.token, self.port = [host] if isinstance(host, str) else host, token, port
@@ -81,6 +89,7 @@ class Hub:
         self.command, self.command_at, self.seen, self.seen_at = None, 0.0, None, 0.0
         self.pictures, self.delay, self.jpeg = deque(maxlen=60), None, None
         self.off_ground, self.flown = None, None  # when this flight began, and how long the last one was
+        self.film, self.wish, self.coded, self.waited, self.asked = Film and Film(), video, False, None, 0.0  # wish: width and kbit/s, or None for JPEG
         self.detour = False  # on another address than the first: too slow to fly
         self.pilots = socket.create_server(("127.0.0.1", pilot_port))
         self.pilot_port = self.pilots.getsockname()[1]
@@ -120,13 +129,19 @@ class Hub:
                 return self.tape.put(kind, phone, at, body)
             if self.records:
                 self.before.append((kind, phone, at, body))
-                while at - self.before[0][2] > 5e9:
+                while at - self.before[0][2] > 7e9:
                     self.before.popleft()
 
     def record(self, on, by_hand=False):
         with self.tape_lock:
             if on and not self.tape and self.records:
-                self.tape = Recorder(self.records / time.strftime("%Y%m%d-%H%M%S"))
+                try:
+                    self.tape = Recorder(self.records / time.strftime("%Y%m%d-%H%M%S"))
+                except OSError as e:  # a full disk is no reason to lose the aircraft; not tried again 20 times a second
+                    self.records = None
+                    self.before.clear()
+                    self.say("recording", f"not possible: {e.strerror}")
+                    return
                 self.by_hand = by_hand
                 for item in self.before:
                     self.tape.put(*item)
@@ -217,6 +232,32 @@ class Hub:
             self.tell({"link": False})
             time.sleep(1)
 
+    def want(self, wish):
+        """Another video, also in flight: (width, kbit/s), or None for JPEG."""
+        self.wish, self.waited, self.asked = wish, None, time.monotonic()
+        if self.film and self.coded:
+            self._to_phone(b"M" + struct.pack(">ii", *(wish or (0, 0))))
+        self.say("video", f"H.264, {wish[0]} wide, {wish[1]} kbit/s" if wish and self.film and self.coded else "JPEG")
+
+    def _filmed(self, phone_ns, body):
+        """A picture of the video goes on as if the phone had sent a JPEG."""
+        now = time.monotonic()
+        self.waited = self.waited or now
+        self.keep("F", phone_ns, time.time_ns(), body)
+        try:
+            jpegs = self.film.jpegs(body)
+        except ValueError as e:
+            self.say("video", str(e))
+            jpegs = []
+        for jpeg in jpegs:
+            self.waited = now
+            self._share(b"J", phone_ns, HEADER.pack(len(jpeg), b"J", phone_ns) + jpeg, jpeg, len(body))
+        if self.wish and now - self.waited > 2:
+            self.want(None)
+        elif self.wish and not jpegs and now - self.asked > 0.3:
+            self.asked = now
+            self._to_phone(b"M" + struct.pack(">ii", *self.wish))  # the same again: a key frame
+
     def _direct(self):
         try:
             socket.create_connection((self.hosts[0], self.port), 0.5).close()
@@ -224,7 +265,14 @@ class Hub:
         except OSError:
             return False
 
-    def _share(self, kind, phone_ns, message, body):
+    def _share(self, kind, phone_ns, message, body, sent=None):
+        """sent: how many bytes came over the air for it, where that is not the size of the body."""
+        if kind == b"F":
+            return self._filmed(phone_ns, body)
+        if kind == b"H":
+            self.coded = bool(json.loads(body).get("h264"))
+            if self.wish:
+                self.want(self.wish)
         now = time.time_ns()
         with self.pilot_lock:
             if self.pilot:
@@ -232,14 +280,15 @@ class Hub:
         if kind == b"P":
             self.clock.add(struct.unpack(">Q", body)[0], phone_ns, now)
         elif kind == b"J":
-            self.pictures.append((now, len(body)))
+            self.pictures.append((now, sent or len(body)))
             local = self.clock.to_local_ns(phone_ns)
             self.delay = (now - local) / 1e6 if local else None
             self.jpeg = body
-            self.keep("J", phone_ns, now, body)
+            if sent is None:  # else the smaller original is kept, see _filmed
+                self.keep("J", phone_ns, now, body)
             with self.lock:
                 for v in self.videos:
-                    v.put(body, True)
+                    v.put((phone_ns, body), True)
         elif kind == b"T":
             t = json.loads(body)
             self._follow_motors(bool(t.get("AreMotorsOn")))
@@ -247,7 +296,10 @@ class Hub:
             with self.lock:
                 for box in self.lookers:
                     box.put(message, True)  # only the newest matters
-            self.tell(self.view(t))
+            try:
+                self.tell(self.view(t))
+            except (TypeError, ValueError, KeyError, AttributeError) as e:  # one odd value must not end the link
+                print("telemetry:", repr(e), flush=True)
         elif kind == b"E":
             e = json.loads(body)
             self.keep("E", phone_ns, now, e)
@@ -369,7 +421,7 @@ class Hub:
         """The telemetry as the page wants it: no coordinates, no serial numbers."""
         now = time.monotonic()
         at, xy = t.get("AircraftLocation3D"), None
-        if at and abs(at["latitude"]) <= 90 and (at["latitude"], at["longitude"]) != (0, 0):
+        if isinstance(at, dict) and all(isinstance(at.get(k), (int, float)) for k in ("latitude", "longitude")) and abs(at["latitude"]) <= 90 and (at["latitude"], at["longitude"]) != (0, 0):
             if self.origin is None or not t.get("IsFlying") and not t.get("AreMotorsOn"):
                 self.origin = at
             k = 111_195
@@ -388,13 +440,19 @@ class Hub:
             "bat": t.get("ChargeRemainingInPercent"), "temp": t.get("BatteryTemperature"), "volt": t.get("Voltage"),
             "rc": (t.get("BatteryInfo") or {}).get("batteryPercent"), "up": t.get("UpLinkQuality"), "down": t.get("DownLinkQuality"),
             "sticks": [t.get("Stick" + k) or 0 for k in ("LeftHorizontal", "LeftVertical", "RightHorizontal", "RightVertical")],
-            "rth": t.get("GoHomeHeight"), "wind": t.get("WindSpeed"),
-            "cmd": self.command if now - self.command_at < 0.4 else None, "seen": self.seen if now - self.seen_at < 0.5 else None,
+            "rth": t.get("GoHomeHeight"), "health": self._health(t.get("Health")), "wind": t.get("WindSpeed"),
+            "cmd": self.command if now - self.command_at < 0.4 else None, "seen": {k: v for k, v in self.seen.items() if k != "raw"} if now - self.seen_at < 0.5 and self.seen and "at" in self.seen else None,
             "looking": now - self.seen_at < 0.5,  # a program searches the pictures, whether it finds something or not
             "aircraft": t.get("Connection"), "flown": self._time_flight(t.get("IsFlying")),
             "ping": self.clock.rtt_ms, "delay": self.delay if fresh else None, "fps": round((len(n) - 1) / span, 1) if fresh and span else 0,
             "mbps": round(sum(x[1] for x in n) * 8 / span / 1e6, 1) if fresh and span else 0,
         }
+
+    @staticmethod
+    def _health(text):
+        """The aircraft's own warnings, one string each: "[0x17010023 NOTICE title: description, ...]"."""
+        each = ["0x" + x for x in (text or "[]")[1:-1].split("0x")[1:]]
+        return [x.rstrip(", ") for x in each]
 
     def _tape(self):
         tape = self.tape
@@ -420,9 +478,14 @@ class Hub:
         return h.headers.get("Host") in places and h.headers.get("Origin", f"http://{places[0]}") in [f"http://{p}" for p in places]
 
     def button(self, h):
-        if not self._ours(h) or h.path not in ("/record/on", "/record/off"):
+        what = h.path.split("/")[1:]
+        if not self._ours(h) or what not in (["record", "on"], ["record", "off"], ["video", "jpeg"]) and not (
+                len(what) == 3 and what[0] == "video" and all(x.isdecimal() and len(x) < 6 for x in what[1:])):
             return h.send_error(403)
-        self.record(h.path.endswith("on"), by_hand=True)
+        if what[0] == "record":
+            self.record(what[1] == "on", by_hand=True)
+        else:
+            self.want(tuple(map(int, what[1:])) if len(what) == 3 else None)
         h.send_response(204)
         h.end_headers()
 
@@ -439,8 +502,8 @@ class Hub:
                 h.wfile.write(body)
             elif h.path == "/events":
                 self._events(h)
-            elif h.path.split("?")[0] == "/video":
-                self._video(h)
+            elif h.path.split("?")[0] in ("/video", "/frames"):
+                self._video(h, h.path.startswith("/video"))
             else:
                 h.send_error(404)
         except OSError:
@@ -467,18 +530,20 @@ class Hub:
             with self.lock:
                 self.viewers.discard(q)
 
-    def _video(self, h):
+    def _video(self, h, multipart):
+        """/frames is the same as /video under another type: WebKit takes a multipart answer apart before the page can read it."""
         box = Box()
         h.send_response(200)
-        h.send_header("Content-Type", "multipart/x-mixed-replace; boundary=f")
+        h.send_header("Content-Type", "multipart/x-mixed-replace; boundary=f" if multipart else "application/octet-stream")
         h.send_header("Cache-Control", "no-store")
         h.end_headers()
         with self.lock:
             self.videos.add(box)
         try:
             while self.running:
-                if (jpeg := box.take(2)) is not None:
-                    h.wfile.write(b"--f\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg) + jpeg + b"\r\n")
+                if (one := box.take(2)) is not None:
+                    at, jpeg = one  # the phone's time names the picture
+                    h.wfile.write(b"--f\r\nContent-Type: image/jpeg\r\nX-At: %d\r\nContent-Length: %d\r\n\r\n" % (at, len(jpeg)) + jpeg + b"\r\n")
         finally:
             with self.lock:
                 self.videos.discard(box)
@@ -491,10 +556,20 @@ if __name__ == "__main__":
     a.add_argument("--pilot-port", type=int, default=47102)
     a.add_argument("--page-port", type=int, default=8088)
     a.add_argument("--record", type=pathlib.Path, help="where recordings go; without it there are none")
+    a.add_argument("--with-parent", action="store_true", help="end when the program that started this ends, however that happens")
+    a.add_argument("--video", type=int, nargs=2, default=(1920, 2500), metavar=("WIDTH", "KBITS"),
+                   help="H.264 from the phone (1920 2500), 0 0 for JPEG; in flight: curl -X POST 127.0.0.1:8088/video/1920/8000 or /video/jpeg")
     a = a.parse_args()
-    hub = Hub(a.host, os.environ["HITL_TOKEN"], a.port, a.pilot_port, a.page_port, a.record).start()
+    video = tuple(a.video) if all(a.video) else None
+    hub = Hub(a.host, os.environ["HITL_TOKEN"], a.port, a.pilot_port, a.page_port, a.record, video).start()
     print(f"dashboard: http://127.0.0.1:{hub.page_port}   for the bridge: --hub 127.0.0.1:{hub.pilot_port}", flush=True)
+    # A plain kill has to end a recording properly too.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+    parent = os.getppid()
     try:
-        threading.Event().wait()
+        while not a.with_parent or os.getppid() == parent:
+            time.sleep(1)
     except KeyboardInterrupt:
+        pass
+    finally:
         hub.close()

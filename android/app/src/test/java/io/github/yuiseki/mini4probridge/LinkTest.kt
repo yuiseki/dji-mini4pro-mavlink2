@@ -13,7 +13,7 @@ import java.net.Socket
 
 class LinkTest {
     @Test
-    fun nv21KeepsEveryNthPixelAndItsChroma() {
+    fun nv21TakesTheMeanOfThePixelsItStandsFor() {
         // 8x4 picture, step 2 -> 4x2
         val w = 8
         val h = 4
@@ -21,10 +21,28 @@ class LinkTest {
         val out = Nv21.shrink(src, 1, w * h * 3 / 2, w, h, 4)!!
         assertEquals(4, out.width)
         assertEquals(2, out.height)
-        val y = byteArrayOf(1, 3, 5, 7, 17, 19, 21, 23)
-        // chroma starts at 1+32=33; pairs at 33,34 and 37,38
-        val vu = byteArrayOf(33, 34, 37, 38)
+        // 1, 2, 9, 10 -> 5.5; chroma V 33, 35, 41, 43 and U one more
+        val y = byteArrayOf(6, 8, 10, 12, 22, 24, 26, 28)
+        val vu = byteArrayOf(38, 39, 42, 43)
         assertArrayEquals(y + vu, out.data)
+    }
+
+    @Test
+    fun nv21BrightnessIsNotSigned() {
+        val out = Nv21.shrink(ByteArray(24 * 12 * 3 / 2) { 200.toByte() }, 0, 24 * 12 * 3 / 2, 24, 12, 12)!!
+        assertTrue(out.data.all { it == 200.toByte() })
+    }
+
+    @Test
+    fun nv21ThreeToTwo() {
+        // Brightness rises by 10 a column, so the new pixels are at 1/3, 5/3, 10/3, ... of the old ones; V is 50, U 90.
+        val w = 12
+        val src = ByteArray(w * 12 * 3 / 2) { if (it < w * 12) (it % w * 10).toByte() else if (it % 2 == 0) 50 else 90 }
+        val out = Nv21.shrink(src, 0, src.size, w, 12, 8)!!
+        assertEquals(8 to 8, out.width to out.height)
+        assertEquals(listOf(3, 17, 33, 47, 63, 77, 93, 107), out.data.take(8).map { it.toInt() and 255 })
+        assertTrue((64 until 96).all { out.data[it].toInt() == if (it % 2 == 0) 50 else 90 })
+        assertEquals(1280 to 720, Nv21.shrink(ByteArray(1920 * 1080 * 3 / 2), 0, 1920 * 1080 * 3 / 2, 1920, 1080, 1280)!!.let { it.width to it.height })
     }
 
     @Test
@@ -136,6 +154,42 @@ class LinkTest {
         assertEquals('J', m.type)
         assertEquals(7L, m.time)
         assertArrayEquals(byteArrayOf(9), m.body)
+    }
+
+    @Test
+    fun videoIsSentOnlyWhenAskedFor() {
+        val wishes = java.util.concurrent.LinkedBlockingQueue<String>()
+        val server = LinkServer(0, "secret", { 42L }, {}, InetAddress.getLoopbackAddress(), video = { wishes += "$it" })
+        server.start()
+        fun next() = wishes.poll(3, java.util.concurrent.TimeUnit.SECONDS)
+        val s = connect(server, "HITL1 secret\n")
+        val input = DataInputStream(s.getInputStream())
+        assertEquals("""{"link":1,"h264":1}""", String(read(input).body))
+        assertEquals("null", next()) // a new computer begins with JPEG
+        val out = java.io.DataOutputStream(s.getOutputStream())
+        out.writeByte('M'.code); out.writeInt(960); out.writeInt(2500)
+        assertEquals("${VideoWish(960, 2500)}", next())
+        assertTrue(server.sendVideo(byteArrayOf(5), true, 8L))
+        val m = read(input)
+        assertEquals('F', m.type)
+        assertEquals(8L, m.time)
+        assertArrayEquals(byteArrayOf(1, 5), m.body)
+        out.writeByte('M'.code); out.writeInt(0); out.writeInt(0)
+        assertEquals("null", next())
+        server.stop()
+    }
+
+    @Test
+    fun aVideoThatFallsBehindStartsAgainAtAKeyFrame() {
+        val box = Outbox()
+        assertTrue(!box.video(byteArrayOf(0), false, 0)) // nothing to build on
+        assertTrue(box.video(byteArrayOf(1), true, 1))
+        (2..4).forEach { assertTrue(box.video(byteArrayOf(it.toByte()), false, it.toLong())) }
+        assertTrue(!box.video(byteArrayOf(5), false, 5)) // too many wait: all go
+        assertTrue(!box.video(byteArrayOf(6), false, 6))
+        assertTrue(box.video(byteArrayOf(7), true, 7))
+        assertTrue(box.video(byteArrayOf(8), false, 8))
+        assertEquals(listOf(7L, 8L), listOf(box.take()!!.time, box.take()!!.time))
     }
 
     @Test
