@@ -72,6 +72,10 @@ A DJI Mini 4 Pro does not speak MAVLink, and its software is left alone. But DJI
 1. **The app** ([android/](android/README.md)) reads the aircraft through DJI's SDK and passes everything on over Wi-Fi: values, events and the live picture. It takes orders back, within limits that it enforces itself.
 2. **The bridge** (`src/`, Python) turns that into MAVLink 2: units, axes, heights, states, and the back-and-forth of commands and missions. What DJI does not tell is sent as "unknown", never made up.
 
+![The app's screen on the phone: propellers turning, taking off by itself, the computer flying, a mission at 24 m, landing by itself, each with height, batteries, signal and the live picture](docs/app.gif)
+
+What the safety pilot sees. The app's screen, replayed with the values and pictures recorded in two real flights on 2026-12-30, with cuts between the scenes. The strength of the Wi-Fi was not recorded.
+
 What happens to the main things:
 
 | in MAVLink | on the aircraft |

@@ -6,6 +6,10 @@ Runs on the phone that is plugged into the RC-N2. It sends the live picture and 
 
 **State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and missions) and its simulator (missions, return) inside DJI's sample app. This app on its own has flown missions in the simulator of a real Mini 4 Pro (2026-12-30): the pause button and a stick stopped them within about 0.1 s, going on was refused until the phone was unlocked, and worked after that. **It has not flown for real yet.** Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only.
 
+![The app's screen on the phone: propellers turning, taking off by itself, the computer flying, a mission at 24 m, landing by itself, each with height, batteries, signal and the live picture](../docs/app.gif)
+
+What the safety pilot sees. The app's screen, replayed with the values and pictures recorded in two real flights on 2026-12-30, with cuts between the scenes. The strength of the Wi-Fi was not recorded.
+
 ## What the screen says about links and heat
 
 | | |
