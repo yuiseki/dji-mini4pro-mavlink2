@@ -78,13 +78,13 @@ The way without changing QGC is its [custom actions](https://docs.qgroundcontrol
 
 ## Commands (`--commands`)
 
-Tried with the mock through QGC v5.1.5's own buttons, and with a fake phone behind the real `hub.py` through pymavlink. On 2026-12-27 also with the aircraft in its own simulator (nothing turns): take-off, return above the take-off place, stop during return and during landing, landing. **These commands: not in a real flight.** Take-off and landing have flown this aircraft from another program; return and stop have not.
+Tried with the mock through QGC v5.1.5's own buttons, and with a fake phone through pymavlink. On 2026-12-27 also with the aircraft in its own simulator (nothing turns): take-off, return above the take-off place, stop during return and during landing, landing. **These commands: not in a real flight.** Take-off and landing have flown this aircraft from another program; return and stop have not.
 
 A landing can stop at about 0.5 m and wait until a person confirms it by holding the left stick down (`IsLandingConfirmationNeeded`). The bridge says so and does not confirm by itself; the command stays in progress.
 
 | command | MSDK, through the phone's safety layer | ACCEPTED means | limits |
 |---|---|---|---|
-| NAV_GUIDED_ENABLE | none: takes the hub's one seat for a flying program | the seat is taken or given back | needed before all below. On the ground it lasts 60 s |
+| NAV_GUIDED_ENABLE | none: the bridge remembers who has control | the seat is taken or given back | needed before all below. On the ground it lasts 60 s |
 | NAV_TAKEOFF | `KeyStartTakeoff` | flying, 0.9 m or higher, out of the take-off mode | the aircraft's own height, about 1.2 m. Any height, place or heading is DENIED |
 | NAV_LAND | `KeyStartAutoLanding` | motors off | only where it is |
 | NAV_RETURN_TO_LAUNCH | `KeyStartGoHome` | motors off | at the aircraft's own return height, but not from near home. Measured in the simulator from 22 m away at 20 m, return height 60 m: it did not climb, but flew back at 20 m |

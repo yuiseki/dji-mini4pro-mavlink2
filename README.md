@@ -9,14 +9,17 @@ An independent project. It is not made, approved or supported by DJI, MAVLink, D
 **Missions have flown on a real Mini 4 Pro, on one day at one place.** What that covers, and what it does not: [Real flights](#real-flights).
 
 ```
-Mini 4 Pro <-> RC-N2 <-> Android app (MSDK V5) <-> hub.py <-> dji-mini4pro-mavlink2 <-> QGroundControl
+Mini 4 Pro <-> RC-N2 <-> Android app (MSDK V5) <-> dji-mini4pro-mavlink2 <-> QGroundControl, or any MAVLink 2 program
+             |____ stands in for the telemetry radio ____|
 ```
+
+In a usual MAVLink set-up a telemetry radio is plugged into the ground station, and a safety pilot holds a transmitter. Here the RC-N2, the phone and this program together are the radio, **and the RC-N2 is still the transmitter: somebody holds it, watches the aircraft and can take over at any moment.** The phone's screen is made for that person. Everything else happens in the ground station, and it can be a second person's work.
 
 | directory | runs on | what it is |
 |---|---|---|
-| [android/](android/README.md) | the phone on the remote controller | reads and commands the aircraft through DJI's Mobile SDK. The limits, and the stop when the computer falls silent, are here |
-| [hub/](hub/README.md) | the computer | holds the one connection to the phone, shows a dashboard in the browser, records |
-| `src/` | the computer | this bridge: MAVLink on one side, the hub on the other |
+| [android/](android/README.md) | the phone on the remote controller | reads and commands the aircraft through DJI's Mobile SDK. The limits, and the takeover by the remote, are here |
+| `src/` | the computer | this bridge |
+| [examples/](examples/fly_plan.py) | the computer | a small ground station with pymavlink: uploads a plan, starts it, follows it to the landing |
 
 **You fly at your own risk.** Keep the remote controller in your hands, know its pause button, try everything in the aircraft's simulator first, and follow the law of the place. DJI's own app does not run at the same time.
 
@@ -25,20 +28,19 @@ Mini 4 Pro <-> RC-N2 <-> Android app (MSDK V5) <-> hub.py <-> dji-mini4pro-mavli
 ```
 uv sync
 uv run dji-mini4pro-mavlink2 --mock --takeoff-amsl 0            # a made-up aircraft
-uv run dji-mini4pro-mavlink2 --recording DIR --takeoff-amsl 40  # a recorded flight
-HITL_TOKEN=... uv run dji-mini4pro-mavlink2 --hub 127.0.0.1:47102 --takeoff-amsl 40
+HITL_TOKEN=... uv run dji-mini4pro-mavlink2 --phone PHONE:47101 --takeoff-amsl 40
 ```
 
 QGroundControl on the same computer finds it by itself (UDP 14550). For another computer: `--to HOST:14550`. MAVLink itself is not encrypted and carries the position, so keep it on a network you trust.
 
-With an aircraft: build and install the app ([android/](android/README.md)), start the hub ([hub/](hub/README.md)), then the third line.
+With an aircraft: build, install and start the app ([android/](android/README.md)), then the second line.
 
 `--takeoff-amsl` is the height of the take-off point above sea level, read from a map. Without it no position is sent, because MAVLink positions need one and DJI's own value cannot be used (see [MAVLINK_COMPATIBILITY.md](MAVLINK_COMPATIBILITY.md)).
 
 ### Commands
 
 ```
-HITL_TOKEN=... uv run dji-mini4pro-mavlink2 --hub 127.0.0.1:47102 --takeoff-amsl 40 --commands
+HITL_TOKEN=... uv run dji-mini4pro-mavlink2 --phone PHONE:47101 --takeoff-amsl 40 --commands
 ```
 
 QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/mini4pro.json](qgc/mini4pro.json) to `Documents/QGroundControl/MavlinkActions/` and choose it under the Q in the corner, Settings, Fly View, MAVLink Actions. A file copied while QGroundControl runs shows after a restart. The buttons are then under "Actions" in the Fly View.
@@ -49,7 +51,7 @@ QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/min
 - A refusal or a failure opens a dialog that covers QGroundControl's buttons until it is closed.
 - The phone decides: its app must be started for flying, and it refuses take-off when the simulator is not as it should be.
 - Take-off also needs a home point, a GPS level of 3 and a battery of 30 %.
-- When the bridge, the hub or the network goes away, a take-off, landing or return already begun goes on in the aircraft. Nothing is sent again by itself.
+- When the bridge or the network goes away, a take-off, landing or return already begun goes on in the aircraft. Nothing is sent again by itself.
 - Only a ground station on the same computer can send commands, because MAVLink does not say who is asking.
 
 ### Missions
@@ -60,11 +62,19 @@ A plan is checked as a whole when it arrives. What this aircraft would do differ
 
 A mission flies outside the phone's limits on speed, height and distance. Outside the simulator the phone therefore reads the file itself and starts only a small one: up to 30 points, 5 to 25 m high, within 25 m of the home point, 3 m/s, home when the remote is lost, and the return height at 60 m or below. It also has to be allowed with "Allow flying + missions" on the phone's own screen; adb cannot do that. `python -m dji_mini4pro_mavlink2.small_plan` writes such a plan from where the aircraft stands: three photos for the first flight, or with `--survey LAT,LON` 27 around that place for an orthophoto. After the pause button or a stick on the remote it does not go on until the phone is unlocked.
 
+### From a program
+
+[examples/fly_plan.py](examples/fly_plan.py) uploads a QGroundControl plan, starts it and follows it to the landing, with pymavlink and standard messages. It asks the vehicle what it is and knows nothing of DJI: the same code flew a DroneTM plan on ArduCopter 4.7.3 in simulation (with AUTO_OPTIONS set to 3 first), and a survey of 27 photos on this bridge with its made-up aircraft.
+
+```
+uv run python examples/fly_plan.py survey.plan --start
+```
+
 ### Camera, gimbal and live picture
 
-With `--commands` QGroundControl's own camera panel takes photos, changes between photo and video and records, and its gimbal menu tilts the camera. This needs no "Take control": it borrows the hub's seat for a few seconds, and is refused while another program flies.
+With `--commands` QGroundControl's own camera panel takes photos, changes between photo and video and records, and its gimbal menu tilts the camera. This needs no "Take control".
 
-`--video http://127.0.0.1:8088/video` sends the hub's live picture to QGroundControl as H.264 over RTP (port 5600). It needs ffmpeg with libx264, and works without `--commands`.
+`--video` sends the live picture to QGroundControl: H.264 over RTP to port 5600, as the phone made it, 1920 wide at 2.5 Mbit/s. On a slow network `--video 960x1200`. Without it the phone sends no pictures. It works without `--commands`.
 
 `--tlog FILE` records every packet of both directions. QGroundControl and pymavlink can read it.
 
@@ -84,7 +94,7 @@ The 27 photos of each survey became one map each with OpenDroneMap: every photo 
 
 Not covered by these flights:
 
-- **The app in `android/` on its own.** It has flown in the aircraft's simulator only. What flew for real was the same link, limits and mission code inside DJI's sample app. The bridge in `src/` was the one here, and the hub the one here plus a program that recognises people.
+- **The app and the bridge as they are here.** What flew had the same link, limits and mission code, but the app ran inside DJI's sample app, and another program stood between the phone and the bridge. That program is gone: the bridge now speaks to the phone itself. The app on its own has flown in the aircraft's simulator, still with that program.
 - "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
 - Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
 - Wind, longer distances, other phones, other aircraft.
@@ -102,7 +112,8 @@ Not covered by these flights:
 | `plan.py` | mission items to checks to KMZ |
 | `mission.py` | the mission protocol and progress |
 | `camera.py` | the camera, the gimbal and the announced video stream |
-| `sources.py` | phone, the pilot's seat at the hub, recording, mocks |
+| `sources.py` | the connection to the phone, and made-up aircraft |
+| `video.py` | H.264 to RTP |
 | `mavlink_common.py` | generated, do not edit |
 
 Tests: `uv run pytest`. They talk to the bridge with pymavlink, not with the generated codec. The app has its own: `./gradlew :app:testDebugUnitTest` in `android/`.

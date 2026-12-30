@@ -11,4 +11,3 @@ android/local.properties
 *.jks
 *.keystore
 .env
-recordings/
