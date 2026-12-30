@@ -80,13 +80,14 @@ On 2026-12-30, outdoors in almost no wind (0.2 m/s), with one Mini 4 Pro, an RC-
 
 The survey was planned by [DroneTM](https://github.com/hotosm/drone-tm) and exported as a QGroundControl plan. It was moved as a whole by about 10 m, because the take-off place was not the planned one. Photos were counted from the files the aircraft reported.
 
+The 27 photos of each survey became one map each with OpenDroneMap: every photo placed, about 1,570 m² at 0.4 cm per pixel of the photos. The two maps, laid over each other by their GPS places alone, are 0.9 m apart on average and differ by 2.5 % in scale; once moved, turned and scaled onto each other, half of 1,102 matched points are within 0.9 cm and 95 % within 2.0 cm. Without ground control points the shape is good, and place and scale are only as good as the aircraft's GPS.
+
 Not covered by these flights:
 
 - **The app in `android/` on its own.** It has not been run with an aircraft yet. What flew was the same link, limits and mission code inside DJI's sample app. The bridge in `src/` was the one here, and the hub the one here plus a program that recognises people.
 - "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
 - Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
 - Wind, longer distances, other phones, other aircraft.
-- A map made from these photos.
 
 **The network needs care.** A phone hotspot on 2.4 GHz shares the band with the aircraft's own radio, and failed several times that day, once for almost three minutes. A mission goes on without it, so the remote is what stops the aircraft. Test the network with the aircraft switched on, keep the remote a few metres from the hotspot, and keep the flying app in front on the phone.
 

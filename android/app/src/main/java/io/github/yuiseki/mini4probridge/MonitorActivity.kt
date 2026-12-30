@@ -66,7 +66,7 @@ class MonitorActivity : Activity() {
     private lateinit var speed: TextView
     private lateinit var distance: TextView
     private lateinit var warnings: TextView
-    /** In the order of [Screen.cells]: the two batteries that matter are big, the rest small. */
+    /** In the order of [Screen.cells]: the two batteries that matter and the two links are big, side by side, the rest small. */
     private val cells = mutableListOf<Pair<TextView, TextView>>()
     private val restarts = mutableListOf<TextView>()
 
@@ -233,7 +233,7 @@ class MonitorActivity : Activity() {
             put(column(clock, time).apply { gravity = Gravity.CENTER_VERTICAL; background = box(PANEL) }, 1.1f, 8)
         }
 
-        altitude = text(76f, bold = true, digits = true)
+        altitude = text(62f, bold = true, digits = true)
         speed = text(30f, bold = true, digits = true)
         distance = text(30f, bold = true, digits = true)
         fun labelled(name: String, value: TextView, unit: String) = column(
@@ -243,20 +243,21 @@ class MonitorActivity : Activity() {
         val small = LinearLayout(this).apply {
             put(labelled("SPEED", speed, "m/s"), 1f); put(labelled("FROM TAKE-OFF", distance, "m"), 1f, 8)
         }
-        val batteries = LinearLayout(this).apply {
+        fun two() = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             repeat(2) { i ->
-                val name = text(13f, DIM)
-                val value = text(30f, bold = true, digits = true).apply { setAutoSizeTextTypeUniformWithConfiguration(14, 30, 1, 2) }
+                val name = text(12f, DIM)
+                val value = text(26f, bold = true, digits = true).apply { setAutoSizeTextTypeUniformWithConfiguration(12, 26, 1, 2) }
                 cells += name to value
                 name.gravity = Gravity.CENTER_VERTICAL
                 value.gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                value.setPadding(dp(8), 0, 0, 0)
                 put(LinearLayout(context).apply { setPadding(dp(10), 0, dp(10), 0); background = box(PANEL); addView(name, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)); put(value, 1f) }, 1f, if (i == 0) 0 else 8)
             }
         }
-        val main = LinearLayout(this).apply { put(labelled("HEIGHT", altitude, "m"), 1.55f); put(batteries, 1f, 8) }
+        val main = LinearLayout(this).apply { put(labelled("HEIGHT", altitude, "m"), 1.3f); put(two(), 1f, 8); put(two(), 1.15f, 8) }
         val numbers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; put(main, 2f); put(small, 1f, 8) }
-        val middle = LinearLayout(this).apply { put(numbers, 1f); put(video(), 1f, 8) }
+        val middle = LinearLayout(this).apply { put(numbers, 1.3f); put(video(), 1f, 8) }
 
         warnings = text(17f, Color.BLACK, bold = true).apply {
             background = box(ink(Tone.WARN)); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), 0)
@@ -264,7 +265,7 @@ class MonitorActivity : Activity() {
         }
 
         val row = LinearLayout(this)
-        repeat(9) { i ->
+        repeat(7) { i ->
             val name = text(12f, DIM).apply { setAutoSizeTextTypeUniformWithConfiguration(7, 12, 1, 2) }
             val value = text(20f, bold = true, digits = true).apply { setAutoSizeTextTypeUniformWithConfiguration(9, 18, 1, 2) }
             cells += name to value
@@ -350,7 +351,7 @@ class MonitorActivity : Activity() {
             val l = LinkStatus(running = true, client = true, fly = true, real = true)
             listOf(
                 Monitor.of(r.copy(wifi = -52), l.copy(engaged = true, delayMs = 27)),
-                Monitor.of(r.copy(mode = "P-GPS", stickMode = false, remoteBattery = 26, wind = 8.4, altitude = 12.3, wifi = -73, batteryTemperature = 51.2, tooHot = true), l.copy(latched = true, delayMs = 4200)),
+                Monitor.of(r.copy(mode = "P-GPS", stickMode = false, remoteBattery = 26, wind = 8.4, altitude = 108.4, wifi = -73, batteryTemperature = 51.2, tooHot = true), l.copy(latched = true, delayMs = 4200)),
                 Monitor.of(r.copy(flying = false, motors = false, stickMode = false, altitude = 0.0, homeHeight = 100, homeKnown = false), l.copy(client = false)),
                 Monitor.of(r, LinkStatus()),
             )
