@@ -1,5 +1,7 @@
 # MAVLink compatibility
 
+[日本語](MAVLINK_COMPATIBILITY.ja.md)
+
 What this bridge makes of a DJI Mini 4 Pro, service by service of the [MAVLink microservices](https://mavlink.io/en/services/). What was tested when, and what was found on the way, is in [docs/TESTS.md](docs/TESTS.md).
 
 ## At a glance
@@ -13,7 +15,7 @@ What this bridge makes of a DJI Mini 4 Pro, service by service of the [MAVLink m
 | [Camera v2](#camera-v2) | ✅ | photo, video, mode, card, a message for each photo, live picture | zoom, focus, series by time | photo messages, mode: real flight. The rest: aircraft on a table |
 | [Gimbal v2](#gimbal-v2) | ✅ | tilt from -90 to 20 degrees | yaw and roll (no such axis), rates, pointing at a place | aircraft on a table |
 | [Standard Modes](#standard-modes) | ✅ | hold, return, mission, land and take-off are told as standard modes, and can be chosen with DO_SET_STANDARD_MODE | orbit, cruise, altitude hold. QGroundControl does not offer the choice for this kind of vehicle | names: QGroundControl. Choosing take-off and landing: aircraft's simulator. The rest: automatic test |
-| [Time Synchronization](#time-synchronization) | ✅ | TIMESYNC by the clock of the telemetry, SYSTEM_TIME, UTC for photos | no time for the video | automatic test |
+| [Time Synchronization](#time-synchronization) | ✅ | TIMESYNC by the clock of the telemetry, SYSTEM_TIME, UTC for photos | no time for the video | automatic test, and pymavlink with a made-up aircraft |
 | [Parameter](#parameter) | 🟡 | two values to read | writing: refused on purpose | QGroundControl |
 | [Offboard Control](#offboard-control) | 🟡 | velocities and a yaw rate, in small limits | positions, accelerations, a heading, attitudes: refused | aircraft's simulator |
 | [Component Metadata](#component-metadata) | ✅ | what the two parameters mean | actions, events | QGroundControl |

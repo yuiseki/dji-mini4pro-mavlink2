@@ -1,5 +1,7 @@
 # dji-mini4pro-mavlink2
 
+[日本語](README.ja.md)
+
 Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundControl displays it.
 
 ![A Mini 4 Pro is switched on, the app on the remote's phone finds it, and its live picture moves in QGroundControl as the aircraft is turned by hand](docs/demo.gif)
@@ -81,7 +83,7 @@ What happens to the main things:
 
 It says what it is, a vehicle that is neither PX4 nor ArduPilot, and pretends nothing. That is why QGroundControl flies it with buttons of its own, which come as a file in [qgc/](qgc/mini4pro.json).
 
-**The remote controller stays in charge.** In a usual MAVLink set-up a telemetry radio is plugged into the ground station, and a safety pilot holds a transmitter. Here the DJI RC-N2, the phone and the computer together are the radio, and the DJI RC-N2 is still the transmitter: somebody holds it, watches the aircraft, and stops everything with its pause button or a stick. After that the computer is refused until the phone is unlocked.
+**The remote controller stays in charge.** In a usual MAVLink set-up a telemetry radio is plugged into the ground station, and a safety pilot holds a transmitter. Here the DJI RC-N2, the phone and the computer together are the radio, and the DJI RC-N2 is still the transmitter: somebody holds it, watches the aircraft, and stops everything with its pause button or a stick. When that happens during a mission or while a program steers, the phone refuses the computer until it is unlocked. A take-off, landing or return stops too, but there the computer is not locked out.
 
 **You fly at your own risk.** Know that pause button, try everything in the aircraft's simulator first, and follow the law of the place.
 

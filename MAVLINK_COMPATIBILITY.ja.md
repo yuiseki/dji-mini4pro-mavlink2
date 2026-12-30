@@ -1,5 +1,6 @@
-<!-- 原文: MAVLINK_COMPATIBILITY.md (3aa34cd) -->
 # MAVLink との互換性
+
+[English](MAVLINK_COMPATIBILITY.md)
 
 このブリッジが DJI Mini 4 Pro をどのような MAVLink の機体として見せるかを、[MAVLink のマイクロサービス](https://mavlink.io/en/services/)ごとに説明します。いつ何を試し、その途中で何が分かったかは、[docs/TESTS.ja.md](docs/TESTS.ja.md) にあります。
 
@@ -14,7 +15,7 @@
 | [Camera v2](#camera-v2) (カメラ) | ✅ | 写真、動画、モード、カード、写真 1 枚ごとのメッセージ、ライブ映像 | ズーム、フォーカス、一定時間ごとの連続撮影 | 写真のメッセージとモードは実際の飛行。残りは机の上の機体 |
 | [Gimbal v2](#gimbal-v2) (ジンバル) | ✅ | -90～20 度のチルト | ヨーとロール (その軸がない)、角速度の指定、指定した場所に向けること | 机の上の機体 |
 | [Standard Modes](#standard-modes) (標準モード) | ✅ | ホールド、帰還、ミッション、着陸、離陸を標準モードとして伝える。DO_SET_STANDARD_MODE で選べる | 周回、巡航、高度維持。QGroundControl は、この種類の機体ではモードの選択肢を出さない | 名前の表示は QGroundControl。離陸と着陸の選択は機体内蔵のシミュレーター。残りは自動テスト |
-| [Time Synchronization](#time-synchronization) (時刻同期) | ✅ | テレメトリーの時計による TIMESYNC、SYSTEM_TIME、写真の UTC | 映像には時刻が付かない | 自動テスト |
+| [Time Synchronization](#time-synchronization) (時刻同期) | ✅ | テレメトリーの時計による TIMESYNC、SYSTEM_TIME、写真の UTC | 映像には時刻が付かない | 自動テスト、pymavlink と模擬の機体 |
 | [Parameter](#parameter) (パラメーター) | 🟡 | 2 つの値の読み取り | 書き込み。意図して拒否 | QGroundControl |
 | [Offboard Control](#offboard-control) (外部からの連続制御) | 🟡 | 小さな制限の範囲での速度とヨーの角速度 | 位置、加速度、機首方位、姿勢。いずれも拒否 | 機体内蔵のシミュレーター |
 | [Component Metadata](#component-metadata) (コンポーネントのメタデータ) | ✅ | 2 つのパラメーターの意味 | アクション、イベント | QGroundControl |
@@ -50,7 +51,7 @@
 | BATTERY_STATUS | 1 | `ChargeRemainingInPercent`, `CellVoltages`, `Voltage`, `Current`, `BatteryTemperature` | セルごとの電圧がないときは、合計を 1 つのセルとして送る |
 | EXTENDED_SYS_STATE | 2 | `IsFlying`, `AreMotorsOn`, `FCFlightMode` |  |
 | HOME_POSITION | 0.5 | `HomeLocation` | `--takeoff-amsl` が必要。高度は離陸地点のもの |
-| SYS_STATUS | 1 | 上と同じバッテリーの値、`GPSSignalLevel` | 載せるセンサーは GPS だけ。ほかのセンサーについて DJI は何も教えない |
+| SYS_STATUS | 1 | 上と同じバッテリーの値、`GPSSignalLevel`、`AreMotorsOn` | 載せるのは GPS とモーターだけ。ほかのセンサーについて DJI は何も教えない |
 | CURRENT_MODE | 0.5 | `FCFlightMode` | AVAILABLE_MODES と対になる |
 | SYSTEM_TIME | 1 | | UTC はコンピューターの時計、もう一方の時刻はスマートフォンの時計 |
 | STATUSTEXT | 接続時 |  |  |
@@ -180,7 +181,19 @@ COMPONENT_METADATA は `mftp:///general.json` を指し、そのファイルが 
 
 ## ほかのソフトウェアとの組み合わせ
 
-ブリッジと、その模擬の機体で試しました。試すのに使ったプログラムは `interop/` にあります。詳しくは [docs/TESTS.ja.md](docs/TESTS.ja.md#ほかのソフトウェアとの組み合わせ) をご覧ください。
+ブリッジと、その模擬の機体で試しました。試すのに使ったプログラムは `interop/` にあります。詳しくは [docs/TESTS.ja.md](docs/TESTS.ja.md#ほかのソフトウェアとの組み合わせ) をご覧ください。どれも実機では試していません。
+
+| ソフトウェア | 機体を見る | ミッションを送る | 飛ばす | 知っておくこと |
+|---|---|---|---|---|
+| [pymavlink](#pymavlink-2450) 2.4.50 | ✅ | ✅ | ✅ | このリポジトリの例で使っている |
+| [MAVSDK](#mavsdk-480-for-python) 4.8.0 for Python | ✅ | ✅ | ✅ | `action.hold` などではなく `modes` を使う |
+| [MAVProxy](#mavproxy-1875) 1.8.75 | ✅ | ✅ | ✅ | コマンドは `long` で入力する |
+| [MAVLink Server](#mavlink-server-0111) 0.11.1 | ✅ | ✅ | ✅ | Web のプログラム向け。**ポートは自分のコンピューターの中だけに開く** |
+| [MAVROS](#mavros-2180-ros-2-jazzy) 2.18.0 | ✅ | ✅ | ✅ | `cmd_vel` も使える |
+| [MAVLink Camera Manager](#mavlink-camera-manager-t3264) t3.26.4 | 映像を受け取る | | | ブリッジの映像をほかの相手に見せる |
+| [Mission Planner](#mission-planner-1383) 1.3.83 | ✅ | ✅ | ❌ | 操縦権を取るボタンがない |
+
+どのソフトウェアでも、先に NAV_GUIDED_ENABLE (92) に 1 を付けて送り、操縦権を取る必要があります。ミッションの点では、機首方位に「成り行きに任せる」を表す NaN を指定します。0 は北という意味になり、この機体には指示できません。
 
 ### pymavlink 2.4.50
 
@@ -244,3 +257,13 @@ Web のプログラム向けの [bluerobotics/mavlink-server](https://github.com
 | ミッションの開始 | `cmd/command` で command 300 を送る。各ウェイポイントの機首方位は NaN にする |
 | `set_mode`, `cmd/arming` | 拒否される。MAVROS が知っているのは PX4 と ArduPilot のモードだけ。`state.mode` は `CMODE(106)` となる |
 | `cmd_vel` | ROS の流儀どおり、東と北。5 Hz 以上で送る。[Offboard Control](#offboard-control) の制限も当てはまる |
+
+### Mission Planner 1.3.83
+
+2026-12-28 の [Linux 用開発ビルド](https://github.com/ArduPilot/MissionPlanner/releases/tag/linux-latest)で試しました。Windows 版は試していません。UDP、ポート 14550 で接続します。使えるもの: 姿勢、高さ、速度、位置と軌跡、バッテリー、GPS、パラメーター。ミッションの Load File (ファイルの読み込み) と Write (書き込み)。
+
+| | |
+|---|---|
+| 機体を飛ばす操作は、この画面からは何も始められない | NAV_GUIDED_ENABLE を送るボタンがない。ミッションは別のプログラムから開始する。その飛行は Mission Planner に表示される |
+| "Write" が INVALID_PARAM4 で拒否される | 離陸と各ウェイポイントの P4 の欄、またはファイルに `NaN` と書く。`nan` は通じない |
+| モードが "Unknown"、対気速度が `NaN` と表示される | Mission Planner が知っているのは ArduPilot のモードだけ。DJI は対気速度を教えない |

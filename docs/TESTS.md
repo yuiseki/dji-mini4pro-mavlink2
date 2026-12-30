@@ -1,5 +1,7 @@
 # Tests and findings
 
+[日本語](TESTS.ja.md)
+
 What stands behind [MAVLINK_COMPATIBILITY.md](../MAVLINK_COMPATIBILITY.md). QGroundControl (QGC) is v5.1.5 where nothing else is said, its behaviour also from its source at fedb156b4 (2026-12-01). MSDK 5.20.1.
 
 ## Real flights, 2026-12-30

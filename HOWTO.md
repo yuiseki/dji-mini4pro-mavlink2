@@ -1,5 +1,7 @@
 # How to use it
 
+[日本語](HOWTO.ja.md)
+
 What it is and what you need: [README.md](README.md). Building the app: [android/README.md](android/README.md).
 
 ## Start
@@ -25,7 +27,7 @@ HITL_TOKEN=... uv run dji-mini4pro-mavlink2 --phone PHONE:47101 --takeoff-amsl 4
 QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/mini4pro.json](qgc/mini4pro.json) to `Documents/QGroundControl/MavlinkActions/` and choose it under the Q in the corner, Settings, Fly View, MAVLink Actions. A file copied while QGroundControl runs shows after a restart. The buttons are then under "Actions" in the Fly View.
 
 - **A click is a command.** QGroundControl asks no "are you sure" for these buttons. So take-off needs "Take control" first; that lasts a minute on the ground and until landing in the air. Landing, return and stop act at the first click while control is held.
-- **The remote controller comes first.** Its pause button is the way to stop the aircraft, not a button on a screen. After a takeover the phone refuses everything until it is unlocked there.
+- **The remote controller comes first.** Its pause button is the way to stop the aircraft, not a button on a screen. After a takeover during a mission or while a program steers, the phone refuses every command that flies until it is unlocked there. **A take-off, landing or return that is stopped with the remote does not lock the computer out:** it can send the next command.
 - **Read the button before the click.** When there is a mission, QGroundControl puts its own "Start Mission" on top of the list, which sends nothing to this vehicle, and all buttons move down by one.
 - A refusal or a failure opens a dialog that covers QGroundControl's buttons until it is closed.
 - The phone decides: its app must be started for flying, and it refuses take-off when the simulator is not as it should be.
@@ -39,7 +41,7 @@ Upload a plan in QGroundControl's Plan View, then "Take control" and "3. Start m
 
 A plan is checked as a whole when it arrives. What this aircraft would do differently from what the plan says is refused, with the item and the reason. `--mission-height` (60 m) and `--mission-radius` (300 m from the planned take-off) set the limits. It is not started more than 30 m from the planned take-off.
 
-A mission flies outside the phone's limits on speed, height and distance. Outside the simulator the phone therefore reads the file itself and starts only a small one: up to 30 points, 5 to 25 m high, within 25 m of the home point, 3 m/s, home when the remote is lost, and the return height at 60 m or below. It also has to be allowed with "Allow flying + missions" on the phone's own screen; adb cannot do that. `python -m dji_mini4pro_mavlink2.small_plan` writes such a plan from where the aircraft stands: three photos for the first flight, or with `--survey LAT,LON` 27 around that place for an orthophoto. After the pause button or a stick on the remote it does not go on until the phone is unlocked.
+A mission flies outside the phone's limits on speed, height and distance. Outside the simulator the phone therefore reads the file itself and starts only a small one: up to 30 points, 5 to 25 m high, within 25 m of the home point, 3 m/s, home when the remote is lost, and a return height of 25 to 60 m. It also has to be allowed with "Allow flying + missions" on the phone's own screen; adb cannot do that. `python -m dji_mini4pro_mavlink2.small_plan` writes such a plan from where the aircraft stands: three photos for the first flight, or with `--survey LAT,LON` 27 around that place for an orthophoto. After the pause button or a stick on the remote it does not go on until the phone is unlocked.
 
 ## From a program
 

@@ -1,5 +1,7 @@
 # The app
 
+[日本語](README.ja.md)
+
 Runs on the phone that is plugged into the RC-N2. It sends the live picture and the telemetry to a computer and, when a person allows it, flies what the computer asks for, within limits.
 
 **State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and missions) and its simulator (missions, return) inside DJI's sample app. This app on its own has flown missions in the simulator of a real Mini 4 Pro (2026-12-30): the pause button and a stick stopped them within about 0.1 s, going on was refused until the phone was unlocked, and worked after that. **It has not flown for real yet.** Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only.
@@ -38,7 +40,7 @@ The app has to be on the screen, unlocked, at that moment. After that a foregrou
 |---|---|
 | `read` | look |
 | `sim` | fly in the aircraft's own simulator, after `phone.sh sim_start` |
-| `fly`, on the screen "Allow flying" | fly for real: up to 1 m/s, within 10 m of take-off and 10 m high |
+| `fly`, on the screen "Allow flying" | fly for real: up to 1 m/s, within 10 m of where the computer took the sticks and 10 m high |
 | on the screen only, "Allow flying + missions" | also a small mission: up to 30 points, 5 to 25 m high, within 25 m, 3 m/s |
 
 ## What keeps it safe
@@ -47,7 +49,7 @@ All of this runs on the phone, so it does not need the computer or the network.
 
 - Take-off is refused unless the simulator is running, or, for a real flight, when it has been used: restart the aircraft and the app after it.
 - A velocity lasts 0.4 s. After that the aircraft stops; after 3 s without one the sticks go back to the remote.
-- A push on any stick of the remote, or a change of its flight mode switch, ends the computer's control. Only a person at the phone, or adb, brings it back.
+- While the computer steers or a mission flies, a push on any stick of the remote or a change of its flight mode switch ends the computer's control. Only a person at the phone, or adb, brings it back. During the aircraft's own take-off, landing and return the remote stops the aircraft as always, but the computer is not locked out.
 - Speeds are clamped. At the ceiling, the floor and the radius only the way back is open. The radius is measured from where the computer took the sticks.
 - Take-off, landing, return and missions are the aircraft's own functions. The limits above do not apply to them. A mission is read and checked before it starts (`MissionCheck.kt`).
 

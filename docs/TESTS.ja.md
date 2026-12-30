@@ -1,5 +1,6 @@
-<!-- 原文: TESTS.md (3aa34cd) -->
 # 試したことと分かったこと
+
+[English](TESTS.md)
 
 [MAVLINK_COMPATIBILITY.ja.md](../MAVLINK_COMPATIBILITY.ja.md) の内容の根拠です。特に断りのないかぎり、QGroundControl (QGC) は v5.1.5 です。QGC の動作は、fedb156b4 (2026-12-01) のソースからも確かめました。MSDK は 5.20.1 です。
 
@@ -67,6 +68,8 @@
 - **MAVLink Server 0.11.1**、`interop/mavlink_server_check.py`: REST と WebSocket で 12 項目を検査しました。機体の一覧から、写真 1 枚のミッションとその着陸までです。
 - **MAVLink Camera Manager t3.26.4**、`interop/camera_manager_check.py`: 9 項目を検査しました。1280 x 720 のテスト映像を、ブリッジ自身の RTP 送信部で送りました。三者の間は MAVLink Server でつなぎました。Camera Manager は映像の形式を見分け、画像を乱れなくデコードし、自分のカメラ (コンポーネント 106) をブリッジのカメラ (100) と並べて見せました。試していないもの: Camera Manager の WebRTC と RTSP の出力、機体の映像。
 - **ROS 2 Jazzy 上の MAVROS 2.18.0**、`interop/mavros_check.py`: ROS 2 のノードから 21 項目を検査しました。状態、位置、姿勢、バッテリー、ホーム。離陸、東への `cmd_vel` を 5 秒 (4 倍速の模擬の機体で、東に 8.7 m、北に 0.0 m)、着陸。ミッションの push、pull、飛行、clear です。
+- **Mission Planner 1.3.83**、2026-12-28 の Linux 用開発ビルド: 画面とパケットで確かめました。UDP での接続、3 点と写真 2 枚のファイルの読み込みと書き込み、別のプログラムが始めた飛行の高さ、速度、軌跡の表示です。見つけて直したことが 2 つあります。Mission Planner は、場所を持たないコマンドもミッションの座標系で送ります。ブリッジは、その中の「写真 1 枚」を緯度と読み違えていました。また、モーターが回っていることを SYS_STATUS で伝えるまで、飛行中も水平儀に SAFE と表示していました。できなかったことは、Mission Planner 自身のスクリプトでミッションを始めることです。`/script` で渡しても、3 回ともスクリプトは始まりませんでした。Mission Planner の起動が、最初の画面で止まったことも 1 回あります。
+- これらの変更をすべて入れたあとの QGC v5.1.5: 地上でも飛行中でも、以前と同じでした。
 
 ## QGC が要求することと、その動作
 
