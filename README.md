@@ -6,7 +6,7 @@ An independent project. It is not made, approved or supported by DJI, MAVLink, D
 
 **Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record, tilt the camera, and upload and fly a mission. Settings are always refused.
 
-**Commands have been tried with made-up aircraft and in the simulator of a real one, never in a real flight.**
+**Missions have flown on a real Mini 4 Pro, on one day at one place.** What that covers, and what it does not: [Real flights](#real-flights).
 
 ```
 Mini 4 Pro <-> RC-N2 <-> Android app (MSDK V5) <-> hub.py <-> dji-mini4pro-mavlink2 <-> QGroundControl
@@ -54,11 +54,11 @@ QGroundControl's own buttons send nothing to this kind of vehicle. Copy [qgc/min
 
 ### Missions
 
-Upload a plan in QGroundControl's Plan View, then "Take control" and "3. Start mission". The mission takes off by itself. "STOP and hover" pauses it, "Go on with mission" resumes, "Return home" and "Land here" end it. Near home the aircraft returns at its present height and does not climb to the return height first (seen from 22 m away), so the way back must be clear at that height.
+Upload a plan in QGroundControl's Plan View, then "Take control" and "3. Start mission". The mission takes off by itself. "STOP and hover" pauses it, "Go on with mission" resumes, "Return home" and "Land here" end it. Near home the aircraft returns at its present height and does not climb to the return height first (seen from 22 m away), so the way back must be clear at that height, with room above: on a real return from 24 m the highest value was 27.9 m.
 
 A plan is checked as a whole when it arrives. What this aircraft would do differently from what the plan says is refused, with the item and the reason. `--mission-height` (60 m) and `--mission-radius` (300 m from the planned take-off) set the limits. It is not started more than 30 m from the planned take-off.
 
-A mission flies outside the phone's limits on speed, height and distance. Outside the simulator the phone therefore reads the file itself and starts only a small one: up to 30 points, 5 to 25 m high, within 25 m of the home point, 3 m/s, home when the remote is lost, and the return height at 60 m or below. It also has to be allowed with the field button on the phone's own screen; adb cannot do that. **No mission has flown outside the simulator yet.** `python -m dji_mini4pro_mavlink2.small_plan` writes such a plan from where the aircraft stands: three photos for the first flight, or with `--survey LAT,LON` 27 around that place for an orthophoto. After the pause button or a stick on the remote it does not go on until the phone is unlocked.
+A mission flies outside the phone's limits on speed, height and distance. Outside the simulator the phone therefore reads the file itself and starts only a small one: up to 30 points, 5 to 25 m high, within 25 m of the home point, 3 m/s, home when the remote is lost, and the return height at 60 m or below. It also has to be allowed with the field button on the phone's own screen; adb cannot do that. `python -m dji_mini4pro_mavlink2.small_plan` writes such a plan from where the aircraft stands: three photos for the first flight, or with `--survey LAT,LON` 27 around that place for an orthophoto. After the pause button or a stick on the remote it does not go on until the phone is unlocked.
 
 ### Camera, gimbal and live picture
 
@@ -67,6 +67,28 @@ With `--commands` QGroundControl's own camera panel takes photos, changes betwee
 `--video http://127.0.0.1:8088/video` sends the hub's live picture to QGroundControl as H.264 over RTP (port 5600). It needs ffmpeg with libx264, and works without `--commands`.
 
 `--tlog FILE` records every packet of both directions. QGroundControl and pymavlink can read it.
+
+## Real flights
+
+On 2026-12-30, outdoors in almost no wind (0.2 m/s), with one Mini 4 Pro, an RC-N2, a Pixel 7 and a MacBook Pro. A person held the remote and approved each flight.
+
+| flight | mission sent and started by | result |
+|---|---|---|
+| 3 photos at 20 m | a small MAVLink program | ended on purpose after the first photo: a stick on the remote stopped the mission, and the person flew it back and landed |
+| survey, 27 photos at 24 m | a small MAVLink program, QGroundControl displaying | 27 of 27 photos, returned and landed by itself, about 4 minutes, 93 % to 82 % battery. The network between phone and computer failed for a moment; the aircraft flew on |
+| the same survey | **QGroundControl v5.1.5's own screen**: Upload, "1. Take control", "3. Start mission" | 27 of 27 photos, returned and landed by itself, about 4 minutes, 72 % to 60 % battery |
+
+The survey was planned by [DroneTM](https://github.com/hotosm/drone-tm) and exported as a QGroundControl plan. It was moved as a whole by about 10 m, because the take-off place was not the planned one. Photos were counted from the files the aircraft reported.
+
+Not covered by these flights:
+
+- **The app in `android/` on its own.** It has not been run with an aircraft yet. What flew was a newer version of the same code inside DJI's sample app, with a newer hub. The bridge in `src/` was the one here. **The newer app keeps asking a mission to stop until the aircraft confirms it; the app here does not do that yet.**
+- "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
+- Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
+- Wind, longer distances, other phones, other aircraft.
+- A map made from these photos.
+
+**The network needs care.** A phone hotspot on 2.4 GHz shares the band with the aircraft's own radio, and failed several times that day, once for almost three minutes. A mission goes on without it, so the remote is what stops the aircraft. Test the network with the aircraft switched on, keep the remote a few metres from the hotspot, and keep the flying app in front on the phone.
 
 ## Parts
 
