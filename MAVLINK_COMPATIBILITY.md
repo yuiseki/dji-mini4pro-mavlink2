@@ -165,3 +165,9 @@ A survey made and uploaded in QGC v5.1.5 flew with the mock (4 photos). The airc
 DroneTM (dev, b13e14ca) writes a QGroundControl plan with six commands only. That is the least a mission upload has to take. A plan with 16 photos has 36 items: NAV_TAKEOFF (frame 3, relative height), DO_MOUNT_CONTROL (pitch -80), DO_CHANGE_SPEED (ground speed), then NAV_WAYPOINT (hold 0, radius 2 m, heading NaN) and DO_DIGICAM_CONTROL (one photo) 16 times, and NAV_RETURN_TO_LAUNCH.
 
 DroneTM's ArduPilot simulation (contrib/ardupilot-sitl, ArduCopter 4.7.3) flew it: every item run, 16 photos, highest point 55.9 m. That is the reference for the order of events and for the protocol: MISSION_COUNT, one request per item, one MISSION_ACK, then MISSION_CURRENT and MISSION_ITEM_REACHED.
+
+## Live picture in QGC v5.1.5 on macOS
+
+Seen on 2026-12-30 with a moving test picture from the phone's own encoder over Wi-Fi: clean with "Low Latency Mode" on. Before this bridge spaced the pictures out, and with that mode off, moving things left a trail. The cause was rebuilt with the same GStreamer elements: QGC keeps two coded pictures before its decoder and drops the older ones, 167 of 480 with bursts like those measured on the Wi-Fi, none with the mode on and 10 ms or more between two pictures. With the mode off spacing alone did not help.
+
+A QGC that had been open for four hours, through a move and a change of screens, redrew its whole window only when it was touched. Opened anew it was fine.
