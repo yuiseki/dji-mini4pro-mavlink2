@@ -110,7 +110,7 @@ object Monitor {
 
     private fun delay(s: LinkStatus): Cell {
         val ms = s.delayMs?.takeIf { s.client } ?: return Cell("TO COMPUTER", "-")
-        return if (ms >= SILENT) Cell("TO COMPUTER", "SILENT ${ms / 1000}", "s", Tone.BAD)
+        return if (ms >= SILENT) Cell("TO COMPUTER", "${ms / 1000}", "s", Tone.BAD)
         else Cell("TO COMPUTER", "$ms", "ms", high(ms.toDouble(), 300.0, 150.0))
     }
 

@@ -11,7 +11,7 @@ Runs on the phone that is plugged into the RC-N2. It sends the live picture and 
 | BATTERY TEMP | of the aircraft's battery. The aircraft overheats elsewhere: its own warning (`0x17010023`) is what counts, and is shown as AIRCRAFT TOO HOT |
 | TO AIRCRAFT | DJI's own quality of the radio, the worse of both directions |
 | WI-FI | strength at the phone. On one day a hotspot broke off at -64 to -73 dBm and held at -52 |
-| TO COMPUTER | how much later the computer's pings come than the quickest of the last minute, the worst of the last 3 s. SILENT when none come |
+| TO COMPUTER | how much later the computer's pings come than the quickest of the last minute, the worst of the last 3 s. In seconds, and red, when none come any more |
 
 ## Build
 

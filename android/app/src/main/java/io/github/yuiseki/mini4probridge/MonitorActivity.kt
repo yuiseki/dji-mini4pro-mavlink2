@@ -345,7 +345,7 @@ class MonitorActivity : Activity() {
             Tone.PLAIN -> TEXT
         }
 
-        /** To look at the layout without an aircraft: `am start ... --ei demo 1`. Marked as samples on the screen. */
+        /** To look at the layout without an aircraft: `am start ... --ei demo 1` to 5. Marked as samples on the screen. */
         val DEMOS by lazy {
             val r = Reading(true, true, true, "Joystick", true, 2.9, 0.3, 1.3, 80, 31.0, 72, 100, 21, 100, 1.0, 60, true)
             val l = LinkStatus(running = true, client = true, fly = true, real = true)
@@ -353,6 +353,11 @@ class MonitorActivity : Activity() {
                 Monitor.of(r.copy(wifi = -52), l.copy(engaged = true, delayMs = 27)),
                 Monitor.of(r.copy(mode = "P-GPS", stickMode = false, remoteBattery = 26, wind = 8.4, altitude = 108.4, wifi = -73, batteryTemperature = 51.2, tooHot = true), l.copy(latched = true, delayMs = 4200)),
                 Monitor.of(r.copy(flying = false, motors = false, stickMode = false, altitude = 0.0, homeHeight = 100, homeKnown = false), l.copy(client = false)),
+                // The longest of everything
+                Monitor.of(
+                    r.copy(altitude = 488.8, speed = 18.8, distance = 8888.8, battery = 100, remoteBattery = 14, signal = 100, wind = 18.8, homeHeight = 500, satellites = 7, batteryTemperature = -18.8, wifi = -88, tooHot = true),
+                    l.copy(fly = false, delayMs = 188_000),
+                ),
                 Monitor.of(r, LinkStatus()),
             )
         }

@@ -97,7 +97,7 @@ class MonitorTest {
         assertEquals("-", cell(of(null), "TO COMPUTER").value)
         assertEquals("-", cell(of(40, client = false), "TO COMPUTER").value)
         val gone = of(4200)
-        assertEquals(Cell("TO COMPUTER", "SILENT 4", "s", Tone.BAD), cell(gone, "TO COMPUTER"))
+        assertEquals(Cell("TO COMPUTER", "4", "s", Tone.BAD), cell(gone, "TO COMPUTER"))
         assertTrue("remote still works" in gone.warnings[0])
     }
 
