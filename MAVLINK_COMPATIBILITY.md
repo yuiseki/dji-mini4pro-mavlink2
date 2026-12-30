@@ -12,12 +12,12 @@ What this bridge makes of a DJI Mini 4 Pro, service by service of the [MAVLink m
 | [Mission](#mission) | ✅ | upload, download, start, progress; plans of DroneTM and QGroundControl's Survey | fences, rally points, starting in the middle | real flight |
 | [Camera v2](#camera-v2) | ✅ | photo, video, mode, card, a message for each photo, live picture | zoom, focus, series by time | photo messages, mode: real flight. The rest: aircraft on a table |
 | [Gimbal v2](#gimbal-v2) | ✅ | tilt from -90 to 20 degrees | yaw and roll (no such axis), rates, pointing at a place | aircraft on a table |
-| [Standard Modes](#standard-modes) | ✅ | hold, return, mission, land and take-off are told as standard modes, and can be chosen with DO_SET_STANDARD_MODE | orbit, cruise, altitude hold. QGroundControl does not offer the choice for this kind of vehicle | automatic test |
+| [Standard Modes](#standard-modes) | ✅ | hold, return, mission, land and take-off are told as standard modes, and can be chosen with DO_SET_STANDARD_MODE | orbit, cruise, altitude hold. QGroundControl does not offer the choice for this kind of vehicle | names: QGroundControl. Choosing: automatic test |
 | [Time Synchronization](#time-synchronization) | ✅ | TIMESYNC by the clock of the telemetry, SYSTEM_TIME, UTC for photos | no time for the video | automatic test |
 | [Parameter](#parameter) | 🟡 | two values to read | writing: refused on purpose | QGroundControl |
 | [Offboard Control](#offboard-control) | 🟡 | velocities and a yaw rate, in small limits | positions, accelerations, a heading, attitudes: refused | automatic test |
-| [Component Metadata](#component-metadata) | ✅ | what the two parameters mean | actions, events | automatic test |
-| [File Transfer](#file-transfer) | 🟡 | reading those descriptions | photos stay on the card. Writing: refused on purpose | automatic test, with pymavlink's client |
+| [Component Metadata](#component-metadata) | ✅ | what the two parameters mean | actions, events | QGroundControl |
+| [File Transfer](#file-transfer) | 🟡 | reading those descriptions | photos stay on the card. Writing: refused on purpose | QGroundControl |
 
 ✅ usable, with the limits named here. 🟡 in part.
 

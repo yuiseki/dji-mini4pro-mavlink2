@@ -27,10 +27,7 @@ An independent project. It is not made, approved or supported by DJI, MAVLink, D
 
 **Missions have flown on a real Mini 4 Pro, on one day at one place.** What that covers, and what it does not: [Real flights](#real-flights).
 
-```
-Mini 4 Pro <-> RC-N2 <-> Android app (MSDK V5) <-> dji-mini4pro-mavlink2 <-> QGroundControl, or any MAVLink 2 program
-             |____ stands in for the telemetry radio ____|
-```
+![DJI Mini 4 Pro, DJI's radio, DJI RC-N2, USB, a phone with the app, Wi-Fi, a computer with this bridge, MAVLink 2 over UDP, ground station. The DJI RC-N2, the phone and the computer stand in for the telemetry radio, and a safety pilot holds the DJI RC-N2.](docs/overview.png)
 
 In a usual MAVLink set-up a telemetry radio is plugged into the ground station, and a safety pilot holds a transmitter. Here the RC-N2, the phone and this program together are the radio, **and the RC-N2 is still the transmitter: somebody holds it, watches the aircraft and can take over at any moment.** The phone's screen is made for that person. Everything else happens in the ground station, and it can be a second person's work.
 
