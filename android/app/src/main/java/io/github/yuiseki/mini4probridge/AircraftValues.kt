@@ -4,6 +4,7 @@ import dji.sdk.keyvalue.key.AirLinkKey
 import dji.sdk.keyvalue.key.BatteryKey
 import dji.sdk.keyvalue.key.CameraKey
 import dji.sdk.keyvalue.key.DJIKeyInfo
+import dji.sdk.keyvalue.key.FlightAssistantKey
 import dji.sdk.keyvalue.key.FlightControllerKey
 import dji.sdk.keyvalue.key.GimbalKey
 import dji.sdk.keyvalue.key.KeyTools
@@ -44,10 +45,14 @@ class AircraftValues(private val changed: (name: String, value: Any?) -> Unit = 
             listOf(
                 ProductKey.getKeyList() to listOf("ProductType", "Connection"),
                 FlightControllerKey.getKeyList() to listOf(
-                    "AircraftAttitude", "AircraftVelocity", "AircraftLocation3D", "Altitude", "UltrasonicHeight",
+                    "AircraftAttitude", "AircraftVelocity", "AircraftLocation3D", "Altitude", "UltrasonicHeight", "IsVisionSensorUsed",
                     "CompassHeading", "GPSSatelliteCount", "GPSSignalLevel", "AreMotorsOn", "IsFlying", "FCFlightMode",
                     "FlightModeString", "RemoteControllerFlightMode", "VirtualStickEnabled", "IsSimulatorStarted",
                     "IsHomeLocationSet", "HomeLocation", "GoHomeState", "GoHomeHeight", "HeightLimit", "FailsafeAction", "IsLandingConfirmationNeeded", "WindSpeed", "WindWarning",
+                ),
+                FlightAssistantKey.getKeyList() to listOf(
+                    // Those that a Mini 4 Pro answers. The distances come by PerceptionManager.
+                    "ObstacleAvoidanceState", "IsActivelyAvoidingObstacle", "IsAscentLimitedByObstacle", "ObstacleAvoidanceEnabled",
                 ),
                 GimbalKey.getKeyList() to listOf("GimbalAttitude", "YawRelativeToAircraftHeading"),
                 CameraKey.getKeyList() to listOf(

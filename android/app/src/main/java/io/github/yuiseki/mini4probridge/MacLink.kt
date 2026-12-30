@@ -211,8 +211,7 @@ class MacLink private constructor(
 
     /** Whether the aircraft's own avoidance is on, and at which distances. Looked at, never changed. */
     private val perception = PerceptionInformationListener { p ->
-        // Without an aircraft the SDK says that all is off, which is not known.
-        val now = if (values["Connection"] != true) null else LinkJson.of(linkedMapOf(
+        val now = avoidance(linkedMapOf(
             "type" to p.obstacleAvoidanceType, "horizontal" to p.isHorizontalObstacleAvoidanceEnabled, "up" to p.isUpwardObstacleAvoidanceEnabled,
             "down" to p.isDownwardObstacleAvoidanceEnabled, "brakeAt" to p.horizontalObstacleAvoidanceBrakingDistance, "warnAt" to p.horizontalObstacleAvoidanceWarningDistance,
             // Whether the sensors that way are at work, which is not the same as switched on.
@@ -223,14 +222,19 @@ class MacLink private constructor(
         avoidance = now
     }
 
+    private var wasThere = false
     private val telemetry = object : Runnable {
         override fun run() {
             pilot?.let(::feed)
             if (server.hasClient) {
                 values["framesSeen"] = framesSeen
                 values["simulator"] = simulated
-                obstacles.now()?.let { values["Obstacles"] = it } ?: values.remove("Obstacles")
-                avoidance?.takeIf { values["Connection"] == true }?.let { values["Avoidance"] = LinkJson.Ready(it) } ?: values.remove("Avoidance")
+                // "Connection" is true with the remote alone. What it saw can be told before the rest, so it is forgotten on going, not while away.
+                val there = values["FlightModeString"] != null
+                if (wasThere && !there) obstacles.forget()
+                wasThere = there
+                obstacles.now()?.takeIf { there }?.let { values["Obstacles"] = it } ?: values.remove("Obstacles")
+                avoidance?.takeIf { there }?.let { values["Avoidance"] = LinkJson.Ready(it) } ?: values.remove("Avoidance")
                 Mission.values.let(values::putAll)
                 pilot?.let { values["engaged"] = it.engaged }
                 if (pilot != null) values["real"] = real
