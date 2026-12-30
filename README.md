@@ -86,7 +86,7 @@ A mission flies outside the phone's limits on speed, height and distance. Outsid
 uv run python examples/fly_plan.py survey.plan --start
 ```
 
-[examples/fly_velocities.py](examples/fly_velocities.py) takes off, flies a small square by velocities (offboard control) and lands. **So far only the made-up aircraft has flown this**; try it in the aircraft's simulator first. The rules are in [MAVLINK_COMPATIBILITY.md](MAVLINK_COMPATIBILITY.md#offboard-control).
+[examples/fly_velocities.py](examples/fly_velocities.py) takes off, flies a small square by velocities (offboard control) and lands. **It has not flown for real**: velocities were tried in the aircraft's simulator, this program with a made-up aircraft. Try it in the simulator first. The rules are in [MAVLINK_COMPATIBILITY.md](MAVLINK_COMPATIBILITY.md#offboard-control).
 
 ### Camera, gimbal and live picture
 
@@ -127,7 +127,7 @@ Not covered by these flights:
 
 - **The app and the bridge as they are here.** What flew had the same link, limits and mission code, but the app ran inside DJI's sample app, and another program stood between the phone and the bridge. That program is gone: the bridge now speaks to the phone itself. The app and the bridge as they are here have flown a mission in the aircraft's simulator, stopped by the pause button and by a stick. The aircraft's live picture and attitude were seen in QGroundControl v5.1.5 with the aircraft in the hand.
 - "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
-- Velocities through the bridge (offboard control), and choosing a standard mode. Tried with a made-up aircraft only.
+- Velocities through the bridge (offboard control), and choosing a standard mode. Tried in the simulator only.
 - Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
 - Wind, longer distances, other phones, other aircraft.
 

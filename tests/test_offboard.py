@@ -1,6 +1,7 @@
 """Standard modes, times and velocities, over real sockets with the made-up aircraft."""
 import math
 import time
+from types import SimpleNamespace
 
 import pytest
 from pymavlink.dialects.v20 import common as c
@@ -8,7 +9,8 @@ from pymavlink.dialects.v20 import common as c
 from test_gcs import Rig
 from dji_mini4pro_mavlink2 import messages
 from dji_mini4pro_mavlink2.sources import MockAircraft
-from dji_mini4pro_mavlink2.vehicle import MODES
+from dji_mini4pro_mavlink2.offboard import Offboard
+from dji_mini4pro_mavlink2.vehicle import MODES, read
 
 ONLY_VELOCITY = 0b0000_0101_1100_0111  # and the yaw rate
 OK = c.MAV_RESULT_ACCEPTED
@@ -180,3 +182,18 @@ def test_a_refusal_by_the_phone_is_not_asked_again_at_once(up):
     began = time.monotonic()
     up.until(lambda: time.monotonic() - began > 3, each=lambda: up.velocity(1, 0, 0))
     assert 1 <= len(asked) <= 2 and up.aircraft.north == 0
+
+
+def test_it_does_not_reach_for_the_sticks_in_the_moment_they_are_taken():
+    """Seen on the real aircraft: a setpoint came between the state that said it and the next tick."""
+    asked, t = [], [100.0]
+    seat = SimpleNamespace(answers={}, velocity=lambda *v: None, action=lambda name, value=0.0: asked.append(name) or len(asked))
+    o = Offboard(SimpleNamespace(seat=seat, owner=(255, 190), pending=None), lambda *a: None, lambda: t[0])
+    q = SimpleNamespace(type_mask=ONLY_VELOCITY, coordinate_frame=c.MAV_FRAME_BODY_NED, vx=1.0, vy=0.0, vz=0.0, yaw_rate=0.0)
+    state = {**MockAircraft().telemetry(0), "IsFlying": True}
+    o.setpoint(q, (255, 190), read(state, 0))
+    o.tick(read({**state, "engaged": True}, 0))
+    t[0] += 3
+    o.heard = t[0]
+    o.setpoint(q, (255, 190), read({**state, "engaged": False}, 0))
+    assert asked == ["engage", "release"]

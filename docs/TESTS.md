@@ -15,6 +15,7 @@ The packets of the second survey, compared afterwards with what the phone had se
 - 2026-12-27: take-off, return above the take-off place, stop during return and during landing, landing. Return from 22 m away at 20 m, return height 60 m: it did not climb, but flew back at 20 m.
 - 2026-12-28: a plan of 9 items (4 points, 3 photos) went from pymavlink through the bridge to a real Mini 4 Pro (MSDK 5.20.1) and flew in the aircraft's own simulator: upload, start, take-off, pause for 4 s, resume, the last point, and the change to return. The aircraft released the shutter three times and the card lost the space of three photos. The pause came while a photo was being saved; it was finished and not taken twice. The files on the card say gimbal -80.00, speed 0 and a place within 0.1 m of the plan for all three, also for the last one, after which the return began 0.7 s later; its picture is not tilted against the one before. The aircraft adds the number of the point to the file name (`_D_3.JPG`). The landing after the return was not part of the test. In a second run a person moved a stick of the remote during the mission: the phone paused it within 0.1 s, the aircraft hovered, and going on was refused until the phone is unlocked. The camera was at -90 when the shutter opened, and the phone's check for real flights let this plan pass.
 - 2026-12-30: this app and this bridge, nothing in between: upload, start refused without a home point, start, one photo, stopped by the pause button, going on refused until unlocked, going on, stopped by a stick.
+- 2026-12-30, velocities (SET_POSITION_TARGET_LOCAL_NED) at 0.5 m/s and 20 degrees/s: take-off and landing chosen as standard modes. 4 s forward moved it 2.0 m, 4 s right 1.7 m, 4 s up 1.7 m, 3 s of turning 58 degrees, and 4 s north with the nose turned away 2.2 m north and 0.1 m east. It stood still 1.2 s after the last velocity. DO_PAUSE_CONTINUE, the pause button and a stick each stopped it, and it stayed stopped for 4 s although the program went on sending; it went on after a pause in sending and, for the remote, the unlocking on the phone. The landing waited until a person held the left stick down.
 
 ## On a table
 
@@ -28,7 +29,8 @@ The packets of the second survey, compared afterwards with what the phone had se
 - A survey made in QGC (4 photos).
 - [examples/fly_plan.py](../examples/fly_plan.py) with this bridge (27 photos), and its code with ArduCopter.
 - QGC reads the list of modes and shows "Position" for DJI's P-GPS. It fetches both metadata files by file transfer, and its parameter page shows their names, units and that they are read-only.
-- Automatic tests only: choosing a standard mode, SYSTEM_TIME and UTC, velocities ([examples/fly_velocities.py](../examples/fly_velocities.py)). File transfer was also read by pymavlink 2.4.50's MAVFTP. The two metadata files were checked against the schemas in mavlink/mavlink.
+- [examples/fly_velocities.py](../examples/fly_velocities.py), take-off to landing.
+- Automatic tests only: SYSTEM_TIME and UTC. File transfer was also read by pymavlink 2.4.50's MAVFTP. The two metadata files were checked against the schemas in mavlink/mavlink.
 
 ## What QGC asks and does
 

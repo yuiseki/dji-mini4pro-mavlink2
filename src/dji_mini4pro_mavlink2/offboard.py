@@ -37,6 +37,7 @@ class Offboard:
     def setpoint(self, q, by: tuple[int, int], s: State):
         """The protocol has no answer for these, so whatever is left out is said as text."""
         now, seat = self.clock(), self.control.seat
+        self._taken(s)
         v = self._velocity(q, s)
         why = v if isinstance(v, str) else self._refused(by, s)
         if self.control.owner == by:
@@ -65,10 +66,13 @@ class Offboard:
         elif quiet:
             self.end()
             self.say("Offboard control ended: no setpoints", False)
-        elif self.steering and not s.engaged:
-            self.end("the aircraft or the remote ended it")
         else:
-            self.steering |= bool(s.engaged)
+            self._taken(s)
+            self.steering |= self.active and bool(s.engaged)
+
+    def _taken(self, s: State):
+        if self.steering and not s.engaged:
+            self.end("the aircraft or the remote ended it")
 
     def end(self, why: str | None = None):
         """Gives the sticks back. With a reason, the program has to pause before it gets them again."""

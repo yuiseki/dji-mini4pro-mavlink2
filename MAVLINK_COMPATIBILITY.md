@@ -12,10 +12,10 @@ What this bridge makes of a DJI Mini 4 Pro, service by service of the [MAVLink m
 | [Mission](#mission) | ✅ | upload, download, start, progress; plans of DroneTM and QGroundControl's Survey | fences, rally points, starting in the middle | real flight |
 | [Camera v2](#camera-v2) | ✅ | photo, video, mode, card, a message for each photo, live picture | zoom, focus, series by time | photo messages, mode: real flight. The rest: aircraft on a table |
 | [Gimbal v2](#gimbal-v2) | ✅ | tilt from -90 to 20 degrees | yaw and roll (no such axis), rates, pointing at a place | aircraft on a table |
-| [Standard Modes](#standard-modes) | ✅ | hold, return, mission, land and take-off are told as standard modes, and can be chosen with DO_SET_STANDARD_MODE | orbit, cruise, altitude hold. QGroundControl does not offer the choice for this kind of vehicle | names: QGroundControl. Choosing: automatic test |
+| [Standard Modes](#standard-modes) | ✅ | hold, return, mission, land and take-off are told as standard modes, and can be chosen with DO_SET_STANDARD_MODE | orbit, cruise, altitude hold. QGroundControl does not offer the choice for this kind of vehicle | names: QGroundControl. Choosing take-off and landing: aircraft's simulator. The rest: automatic test |
 | [Time Synchronization](#time-synchronization) | ✅ | TIMESYNC by the clock of the telemetry, SYSTEM_TIME, UTC for photos | no time for the video | automatic test |
 | [Parameter](#parameter) | 🟡 | two values to read | writing: refused on purpose | QGroundControl |
-| [Offboard Control](#offboard-control) | 🟡 | velocities and a yaw rate, in small limits | positions, accelerations, a heading, attitudes: refused | automatic test |
+| [Offboard Control](#offboard-control) | 🟡 | velocities and a yaw rate, in small limits | positions, accelerations, a heading, attitudes: refused | aircraft's simulator |
 | [Component Metadata](#component-metadata) | ✅ | what the two parameters mean | actions, events | QGroundControl |
 | [File Transfer](#file-transfer) | 🟡 | reading those descriptions | photos stay on the card. Writing: refused on purpose | QGroundControl |
 
@@ -163,7 +163,7 @@ SET_POSITION_TARGET_LOCAL_NED, with velocities and if wanted a yaw rate. [exampl
 - **The phone limits it**, whatever is asked: 1 m/s, 10 m from where it began, 10 m high, as the app starts for flying.
 - **A stop holds.** After any other command, or when the person takes over with a stick or the pause button, setpoints are ignored until the program has sent none for 2 s. After a takeover the phone has to be unlocked as well.
 
-The same part of the app has followed a person by velocities in a real flight, from another program. This way through the bridge has only been tried with a made-up aircraft. QGroundControl has no use for it. MAVSDK's `offboard` was not tried.
+The same part of the app has followed a person by velocities in a real flight, from another program. This way through the bridge has steered a real Mini 4 Pro in its own simulator, but has not flown for real. QGroundControl has no use for it. MAVSDK's `offboard` was not tried.
 
 ## Component Metadata
 
