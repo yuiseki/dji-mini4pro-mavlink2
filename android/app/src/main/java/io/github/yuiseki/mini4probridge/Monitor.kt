@@ -51,9 +51,10 @@ data class Screen(
     val detail: String,
     val tone: Tone,
     val altitude: String,
-    val speed: String,
-    val distance: String,
-    val cells: List<Cell>,
+    /** The first two of these and of [signal] are the ones to look at in the air. */
+    val battery: List<Cell>,
+    val signal: List<Cell>,
+    val rest: List<Cell>,
     val warnings: List<String>,
     /** Starting or stopping the link is safe: nothing is in the air. */
     val mayRestart: Boolean,
@@ -71,18 +72,24 @@ object Monitor {
         val (who, detail, tone) = who(seen, link)
         return Screen(
             who, detail, tone,
-            one(seen.altitude), one(seen.speed), one(seen.distance),
+            one(seen.altitude),
             listOf(
                 Cell("AIRCRAFT", whole(seen.battery), "%", low(seen.battery, 25, 40)),
                 Cell("REMOTE", whole(seen.remoteBattery), "%", low(seen.remoteBattery, 30, 45)),
-                Cell("TO AIRCRAFT", whole(seen.signal), "%", low(seen.signal, 40, 70)),
-                delay(link),
                 Cell("PHONE", whole(seen.phoneBattery), "%", low(seen.phoneBattery, 15, 30)),
-                Cell("BATTERY TEMP", one(seen.batteryTemperature), "°C", heat(seen.batteryTemperature)),
-                Cell("GPS", whole(seen.satellites), "", low(seen.satellites, 8, 12)),
+                Cell("AIRCRAFT TEMP", one(seen.batteryTemperature), "°C", heat(seen.batteryTemperature)),
+            ),
+            listOf(
+                Cell("AIRCRAFT", whole(seen.signal), "%", low(seen.signal, 40, 70)),
+                delay(link),
+                Cell("WI-FI", whole(seen.wifi), "dBm", low(seen.wifi, -70, -60)),
+                Cell("GPS", whole(seen.satellites), tone = low(seen.satellites, 8, 12)),
+            ),
+            listOf(
+                Cell("SPEED", one(seen.speed), "m/s"),
+                Cell("FROM TAKE-OFF", one(seen.distance), "m"),
                 Cell("WIND", one(seen.wind), "m/s", high(seen.wind, 8.0, 5.0)),
                 Cell("RETURN AT", whole(seen.homeHeight), "m", if ((seen.homeHeight ?: 0) > HOME_HEIGHT) Tone.WARN else Tone.PLAIN),
-                Cell("WI-FI", whole(seen.wifi), "dBm", low(seen.wifi, -70, -60)),
                 mac(link),
             ),
             (listOfNotNull(TOO_HOT.takeIf { seen.tooHot }, silent(link)) + warnings(seen)).take(3),
@@ -109,9 +116,9 @@ object Monitor {
     private fun silent(s: LinkStatus) = s.delayMs?.takeIf { s.client && it >= SILENT }?.let { "Computer silent for ${it / 1000} s: the remote still works" }
 
     private fun delay(s: LinkStatus): Cell {
-        val ms = s.delayMs?.takeIf { s.client } ?: return Cell("TO COMPUTER", "-")
-        return if (ms >= SILENT) Cell("TO COMPUTER", "${ms / 1000}", "s", Tone.BAD)
-        else Cell("TO COMPUTER", "$ms", "ms", high(ms.toDouble(), 300.0, 150.0))
+        val ms = s.delayMs?.takeIf { s.client } ?: return Cell("COMPUTER", "-")
+        return if (ms >= SILENT) Cell("COMPUTER", "${ms / 1000}", "s", Tone.BAD)
+        else Cell("COMPUTER", "$ms", "ms", high(ms.toDouble(), 300.0, 150.0))
     }
 
     private fun heat(v: Double?) = if (v != null && v < 10) Tone.BAD else high(v, 55.0, 50.0)

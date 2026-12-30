@@ -63,10 +63,8 @@ class MonitorActivity : Activity() {
     private lateinit var clock: TextView
     private lateinit var time: TextView
     private lateinit var altitude: TextView
-    private lateinit var speed: TextView
-    private lateinit var distance: TextView
     private lateinit var warnings: TextView
-    /** In the order of [Screen.cells]: the two batteries that matter and the two links are big, side by side, the rest small. */
+    /** In the order of [Screen.battery], [Screen.signal] and [Screen.rest]. */
     private val cells = mutableListOf<Pair<TextView, TextView>>()
     private val restarts = mutableListOf<TextView>()
 
@@ -159,9 +157,7 @@ class MonitorActivity : Activity() {
         clock.text = SimpleDateFormat("H:mm:ss", Locale.US).format(Date())
         time.text = String.format(Locale.US, "FLIGHT %d:%02d", flightMs / 60_000, flightMs / 1000 % 60)
         altitude.text = s.altitude
-        speed.text = s.speed
-        distance.text = s.distance
-        s.cells.forEachIndexed { i, c ->
+        (s.battery + s.signal + s.rest).forEachIndexed { i, c ->
             cells[i].first.text = c.name
             cells[i].second.text = if (c.value == "-") "-" else c.value + (if (c.unit.isEmpty()) "" else " " + c.unit)
             cells[i].second.setTextColor(ink(c.tone))
@@ -233,31 +229,32 @@ class MonitorActivity : Activity() {
             put(column(clock, time).apply { gravity = Gravity.CENTER_VERTICAL; background = box(PANEL) }, 1.1f, 8)
         }
 
-        altitude = text(62f, bold = true, digits = true)
-        speed = text(30f, bold = true, digits = true)
-        distance = text(30f, bold = true, digits = true)
-        fun labelled(name: String, value: TextView, unit: String) = column(
-            text(14f, DIM).apply { text = name },
-            LinearLayout(this).apply { gravity = Gravity.BOTTOM; addView(value); addView(text(16f, DIM).apply { text = " $unit" }) },
-        ).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, 0, 0); background = box(PANEL) }
-        val small = LinearLayout(this).apply {
-            put(labelled("SPEED", speed, "m/s"), 1f); put(labelled("FROM TAKE-OFF", distance, "m"), 1f, 8)
-        }
-        fun two() = LinearLayout(this).apply {
+        fun titled(title: String) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            repeat(2) { i ->
-                val name = text(12f, DIM)
-                val value = text(26f, bold = true, digits = true).apply { setAutoSizeTextTypeUniformWithConfiguration(12, 26, 1, 2) }
+            background = box(PANEL)
+            setPadding(dp(12), dp(8), dp(12), dp(6))
+            addView(text(14f, bold = true).apply { text = title; letterSpacing = .08f })
+        }
+        altitude = text(76f, bold = true, digits = true).apply {
+            setAutoSizeTextTypeUniformWithConfiguration(30, 76, 1, 2)
+            gravity = Gravity.CENTER
+        }
+        fun group(title: String) = titled(title).apply {
+            repeat(4) { i ->
+                val big = i < 2
+                val name = text(12f, DIM).apply { gravity = Gravity.CENTER_VERTICAL }
+                val value = text(26f, bold = true, digits = true).apply {
+                    setAutoSizeTextTypeUniformWithConfiguration(11, if (big) 26 else 16, 1, 2)
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                    setPadding(dp(8), 0, 0, 0)
+                }
                 cells += name to value
-                name.gravity = Gravity.CENTER_VERTICAL
-                value.gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                value.setPadding(dp(8), 0, 0, 0)
-                put(LinearLayout(context).apply { setPadding(dp(10), 0, dp(10), 0); background = box(PANEL); addView(name, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)); put(value, 1f) }, 1f, if (i == 0) 0 else 8)
+                put(LinearLayout(context).apply { addView(name, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)); put(value, 1f) }, if (big) 1.5f else 1f)
             }
         }
-        val main = LinearLayout(this).apply { put(labelled("HEIGHT", altitude, "m"), 1.3f); put(two(), 1f, 8); put(two(), 1.15f, 8) }
-        val numbers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; put(main, 2f); put(small, 1f, 8) }
-        val middle = LinearLayout(this).apply { put(numbers, 1.3f); put(video(), 1f, 8) }
+        val middle = LinearLayout(this).apply {
+            put(titled("HEIGHT m").apply { put(altitude, 1f) }, 1.3f); put(group("BATTERY"), 1.2f, 8); put(group("SIGNAL"), 1.2f, 8); put(video(), 2.7f, 8)
+        }
 
         warnings = text(17f, Color.BLACK, bold = true).apply {
             background = box(ink(Tone.WARN)); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(12), 0)
@@ -265,7 +262,7 @@ class MonitorActivity : Activity() {
         }
 
         val row = LinearLayout(this)
-        repeat(7) { i ->
+        repeat(5) { i ->
             val name = text(12f, DIM).apply { setAutoSizeTextTypeUniformWithConfiguration(7, 12, 1, 2) }
             val value = text(20f, bold = true, digits = true).apply { setAutoSizeTextTypeUniformWithConfiguration(9, 18, 1, 2) }
             cells += name to value
