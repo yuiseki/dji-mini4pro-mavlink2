@@ -7,7 +7,10 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -29,6 +32,8 @@ import dji.sdk.keyvalue.value.common.Velocity3D
 import dji.sdk.keyvalue.value.product.ProductType
 import dji.sdk.keyvalue.value.remotecontroller.BatteryInfo
 import dji.v5.manager.datacenter.MediaDataCenter
+import dji.v5.manager.diagnostic.DJIDeviceHealthInfoChangeListener
+import dji.v5.manager.diagnostic.DeviceHealthManager
 import dji.v5.manager.interfaces.ICameraStreamManager.ScaleType
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,6 +52,10 @@ class MonitorActivity : Activity() {
     private var takeOffAt = 0L
     private var flightMs = 0L
     private var demo = 0
+
+    @Volatile
+    private var tooHot = false
+    private val health = DJIDeviceHealthInfoChangeListener { infos -> tooHot = infos.orEmpty().any { it.informationCode().equals(TOO_HOT, true) } }
 
     private lateinit var banner: LinearLayout
     private lateinit var who: TextView
@@ -83,12 +92,15 @@ class MonitorActivity : Activity() {
     override fun onStart() {
         super.onStart()
         keys.start()
+        DeviceHealthManager.getInstance().addDJIDeviceHealthInfoChangeListener(health)
         handler.post(tick)
     }
 
     override fun onStop() {
         handler.removeCallbacks(tick)
         keys.stop()
+        DeviceHealthManager.getInstance().removeDJIDeviceHealthInfoChangeListener(health)
+        tooHot = false
         super.onStop()
     }
 
@@ -125,7 +137,18 @@ class MonitorActivity : Activity() {
             homeHeight = keys["GoHomeHeight"] as? Int,
             homeKnown = keys["IsHomeLocationSet"] as? Boolean,
             landingWaits = keys["IsLandingConfirmationNeeded"] == true,
+            wifi = wifi(),
+            tooHot = tooHot,
         )
+    }
+
+    /** The Wi-Fi's strength is part of what Android tells about a network. */
+    @Suppress("DEPRECATION")
+    private fun wifi(): Int? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val all = getSystemService(ConnectivityManager::class.java)
+        return all.allNetworks.mapNotNull(all::getNetworkCapabilities).firstOrNull { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+            ?.signalStrength?.takeIf { it in -120..-1 }
     }
 
     private fun show() {
@@ -241,9 +264,9 @@ class MonitorActivity : Activity() {
         }
 
         val row = LinearLayout(this)
-        repeat(6) { i ->
-            val name = text(12f, DIM)
-            val value = text(20f, bold = true, digits = true).apply { setAutoSizeTextTypeUniformWithConfiguration(11, 20, 1, 2) }
+        repeat(9) { i ->
+            val name = text(12f, DIM).apply { setAutoSizeTextTypeUniformWithConfiguration(7, 12, 1, 2) }
+            val value = text(20f, bold = true, digits = true).apply { setAutoSizeTextTypeUniformWithConfiguration(9, 18, 1, 2) }
             cells += name to value
             row.put(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -297,6 +320,9 @@ class MonitorActivity : Activity() {
     }
 
     private companion object {
+        /** Seen before the aircraft landed or went home by itself, on the ground without wind after 3 minutes. */
+        const val TOO_HOT = "0x17010023"
+
         val BACK = Color.rgb(10, 13, 16)
         val PANEL = Color.rgb(24, 30, 36)
         val BUTTON = Color.rgb(44, 54, 64)
@@ -323,8 +349,8 @@ class MonitorActivity : Activity() {
             val r = Reading(true, true, true, "Joystick", true, 2.9, 0.3, 1.3, 80, 31.0, 72, 100, 21, 100, 1.0, 60, true)
             val l = LinkStatus(running = true, client = true, fly = true, real = true)
             listOf(
-                Monitor.of(r, l.copy(engaged = true)),
-                Monitor.of(r.copy(mode = "P-GPS", stickMode = false, remoteBattery = 26, wind = 8.4, altitude = 12.3), l.copy(latched = true)),
+                Monitor.of(r.copy(wifi = -52), l.copy(engaged = true, delayMs = 27)),
+                Monitor.of(r.copy(mode = "P-GPS", stickMode = false, remoteBattery = 26, wind = 8.4, altitude = 12.3, wifi = -73, batteryTemperature = 51.2, tooHot = true), l.copy(latched = true, delayMs = 4200)),
                 Monitor.of(r.copy(flying = false, motors = false, stickMode = false, altitude = 0.0, homeHeight = 100, homeKnown = false), l.copy(client = false)),
                 Monitor.of(r, LinkStatus()),
             )

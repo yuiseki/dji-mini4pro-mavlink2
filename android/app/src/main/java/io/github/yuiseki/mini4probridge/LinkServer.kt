@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 
 class OutMessage(val type: Char, val time: Long, val body: ByteArray)
@@ -118,6 +119,11 @@ class LinkServer(
 
     val hasClient: Boolean get() = client != null
 
+    private val delay = LinkDelay()
+
+    /** See [LinkDelay]. */
+    val delayMs: Int? get() = if (hasClient) delay.ms(clock()) else null
+
     fun start() = thread("link-accept") {
         while (!listener.isClosed) {
             val socket = try { listener.accept() } catch (e: IOException) { break }
@@ -165,6 +171,7 @@ class LinkServer(
             val c = Client(socket, Outbox())
             synchronized(this) {
                 client?.let { drop(it) }
+                delay.reset()
                 client = c
             }
             video?.invoke(null)
@@ -175,7 +182,9 @@ class LinkServer(
             while (true) {
                 val kind = input.readByte().toInt().toChar()
                 if (kind == 'P') {
-                    c.box.message('P', ByteArray(8).also { input.readFully(it) }, clock())
+                    val sent = ByteArray(8).also { input.readFully(it) }
+                    c.box.message('P', sent, clock())
+                    if (client === c) delay.ping(ByteBuffer.wrap(sent).long, clock())
                 } else if (kind == 'M' && video != null) {
                     val wish = VideoWish(input.readInt(), input.readInt())
                     if (client === c) video.invoke(wish.takeIf { it.kbits > 0 })

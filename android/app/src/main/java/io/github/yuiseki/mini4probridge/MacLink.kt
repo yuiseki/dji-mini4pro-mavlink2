@@ -310,7 +310,7 @@ class MacLink private constructor(
     }
 
     val status: LinkStatus
-        get() = LinkStatus(true, server.hasClient, pilot != null, real, simulated, pilot?.engaged == true, pilot?.latched == true)
+        get() = LinkStatus(true, server.hasClient, pilot != null, real, simulated, pilot?.engaged == true, pilot?.latched == true, server.delayMs)
 
     fun unlock() = pilot?.unlock() ?: LinkLog.w("link: not started with fly")
 

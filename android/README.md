@@ -4,6 +4,15 @@ Runs on the phone that is plugged into the RC-N2. It sends the live picture and 
 
 **State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and missions) and its simulator (missions, return) inside DJI's sample app. This app on its own starts and registers with DJI (Pixel 7, 2026-12-30), but **has not been run with an aircraft yet**. Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only.
 
+## What the screen says about links and heat
+
+| | |
+|---|---|
+| BATTERY TEMP | of the aircraft's battery. The aircraft overheats elsewhere: its own warning (`0x17010023`) is what counts, and is shown as AIRCRAFT TOO HOT |
+| TO AIRCRAFT | DJI's own quality of the radio, the worse of both directions |
+| WI-FI | strength at the phone. On one day a hotspot broke off at -64 to -73 dBm and held at -52 |
+| TO COMPUTER | how much later the computer's pings come than the quickest of the last minute, the worst of the last 3 s. SILENT when none come |
+
 ## Build
 
 DJI binds an app key to one application id. Make an app at [developer.dji.com](https://developer.dji.com/) with an id of your own, then

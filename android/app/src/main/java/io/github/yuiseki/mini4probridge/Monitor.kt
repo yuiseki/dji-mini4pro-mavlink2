@@ -24,6 +24,10 @@ data class Reading(
     val homeKnown: Boolean? = null,
     /** Landing stopped just above the ground, and waits for a person to say that it may go on. */
     val landingWaits: Boolean = false,
+    /** The aircraft itself says so, and may land or go home by itself. Its battery can be cool all the same. */
+    val tooHot: Boolean = false,
+    /** Strength of the phone's Wi-Fi in dBm. */
+    val wifi: Int? = null,
 )
 
 data class LinkStatus(
@@ -34,6 +38,8 @@ data class LinkStatus(
     val simulated: Boolean = false,
     val engaged: Boolean = false,
     val latched: Boolean = false,
+    /** See [LinkDelay]. */
+    val delayMs: Int? = null,
 )
 
 enum class Tone { PLAIN, MAC, REMOTE, WARN, BAD }
@@ -57,9 +63,11 @@ data class Screen(
 object Monitor {
     /** Above this going home climbs higher than planned for the flights here. */
     const val HOME_HEIGHT = 60
+    private const val SILENT = 1500
+    private const val TOO_HOT = "AIRCRAFT TOO HOT: land and switch it off"
 
     fun of(r: Reading, link: LinkStatus): Screen {
-        val seen = if (r.aircraft) r else Reading(remoteBattery = r.remoteBattery, phoneBattery = r.phoneBattery)
+        val seen = if (r.aircraft) r else Reading(remoteBattery = r.remoteBattery, phoneBattery = r.phoneBattery, wifi = r.wifi)
         val (who, detail, tone) = who(seen, link)
         return Screen(
             who, detail, tone,
@@ -68,13 +76,16 @@ object Monitor {
                 Cell("AIRCRAFT", whole(seen.battery), "%", low(seen.battery, 25, 40)),
                 Cell("REMOTE", whole(seen.remoteBattery), "%", low(seen.remoteBattery, 30, 45)),
                 Cell("PHONE", whole(seen.phoneBattery), "%", low(seen.phoneBattery, 15, 30)),
+                Cell("BATTERY TEMP", one(seen.batteryTemperature), "°C", heat(seen.batteryTemperature)),
                 Cell("GPS", whole(seen.satellites), "", low(seen.satellites, 8, 12)),
-                Cell("SIGNAL", whole(seen.signal), "%", low(seen.signal, 40, 70)),
+                Cell("TO AIRCRAFT", whole(seen.signal), "%", low(seen.signal, 40, 70)),
                 Cell("WIND", one(seen.wind), "m/s", high(seen.wind, 8.0, 5.0)),
-                Cell("RETURN HEIGHT", whole(seen.homeHeight), "m", if ((seen.homeHeight ?: 0) > HOME_HEIGHT) Tone.WARN else Tone.PLAIN),
+                Cell("RETURN AT", whole(seen.homeHeight), "m", if ((seen.homeHeight ?: 0) > HOME_HEIGHT) Tone.WARN else Tone.PLAIN),
+                Cell("WI-FI", whole(seen.wifi), "dBm", low(seen.wifi, -70, -60)),
+                delay(link),
                 mac(link),
             ),
-            warnings(seen).take(3),
+            (listOfNotNull(TOO_HOT.takeIf { seen.tooHot }, silent(link)) + warnings(seen)).take(3),
             !seen.flying && !seen.motors && !link.engaged,
         )
     }
@@ -93,6 +104,17 @@ object Monitor {
         r.motors -> Triple("Propellers turning", "Keep away", Tone.WARN)
         else -> Triple("On the ground", if (link.latched) "The computer is locked out" else "Stand 5 m away before take-off", Tone.PLAIN)
     }
+
+    /** A mission goes on without the computer, and everything else stops: either way the remote is what counts. */
+    private fun silent(s: LinkStatus) = s.delayMs?.takeIf { s.client && it >= SILENT }?.let { "Computer silent for ${it / 1000} s: the remote still works" }
+
+    private fun delay(s: LinkStatus): Cell {
+        val ms = s.delayMs?.takeIf { s.client } ?: return Cell("TO COMPUTER", "-")
+        return if (ms >= SILENT) Cell("TO COMPUTER", "SILENT ${ms / 1000}", "s", Tone.BAD)
+        else Cell("TO COMPUTER", "$ms", "ms", high(ms.toDouble(), 300.0, 150.0))
+    }
+
+    private fun heat(v: Double?) = if (v != null && v < 10) Tone.BAD else high(v, 55.0, 50.0)
 
     private fun mac(s: LinkStatus) = when {
         !s.running && !s.client -> Cell("COMPUTER", "OFF")

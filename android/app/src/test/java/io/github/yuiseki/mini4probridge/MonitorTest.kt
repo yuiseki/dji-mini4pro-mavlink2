@@ -86,6 +86,36 @@ class MonitorTest {
         assertTrue(Monitor.of(up.copy(flying = false, motors = false), real).mayRestart)
     }
 
+    private fun cell(s: Screen, name: String) = s.cells.first { it.name == name }
+
+    @Test
+    fun theLinkToTheComputerIsShown() {
+        fun of(delay: Int?, client: Boolean = true) = Monitor.of(up, real.copy(client = client, delayMs = delay))
+        assertEquals(Cell("TO COMPUTER", "40", "ms"), cell(of(40), "TO COMPUTER"))
+        assertEquals(Tone.WARN, cell(of(200), "TO COMPUTER").tone)
+        assertEquals(Tone.BAD, cell(of(400), "TO COMPUTER").tone)
+        assertEquals("-", cell(of(null), "TO COMPUTER").value)
+        assertEquals("-", cell(of(40, client = false), "TO COMPUTER").value)
+        val gone = of(4200)
+        assertEquals(Cell("TO COMPUTER", "SILENT 4", "s", Tone.BAD), cell(gone, "TO COMPUTER"))
+        assertTrue("remote still works" in gone.warnings[0])
+    }
+
+    @Test
+    fun aWeakWifiIsToldBeforeItBreaks() {
+        assertEquals(Tone.PLAIN, cell(Monitor.of(up.copy(wifi = -52), real), "WI-FI").tone)
+        assertEquals(Tone.WARN, cell(Monitor.of(up.copy(wifi = -64), real), "WI-FI").tone)
+        assertEquals(Tone.BAD, cell(Monitor.of(up.copy(wifi = -73), real), "WI-FI").tone)
+        assertEquals("-", cell(Monitor.of(up, real), "WI-FI").value)
+    }
+
+    @Test
+    fun heatIsShownAndTheAircraftsOwnWarningComesFirst() {
+        assertEquals(Cell("BATTERY TEMP", "31.0", "°C"), cell(Monitor.of(up.copy(batteryTemperature = 31.0), real), "BATTERY TEMP"))
+        assertEquals(Tone.WARN, cell(Monitor.of(up.copy(batteryTemperature = 51.0), real), "BATTERY TEMP").tone)
+        assertTrue("TOO HOT" in Monitor.of(up.copy(tooHot = true, remoteBattery = 20), real).warnings[0])
+    }
+
     @Test
     fun unknownStaysUnknown() {
         val s = Monitor.of(Reading(aircraft = true), LinkStatus())
