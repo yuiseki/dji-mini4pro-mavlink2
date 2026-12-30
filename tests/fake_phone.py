@@ -1,4 +1,4 @@
-"""Stands in for the phone and the aircraft, to test the hub without either.
+"""Stands in for the phone and the aircraft, to test the bridge without either.
 
 It copies the protocol and the silence rules of Pilot.kt and a very simple aircraft: speeds follow
 the command with a lag, no wind. The picture is always the same. It says nothing about how the real
@@ -34,8 +34,9 @@ class FakePhone:
         self.n = self.e = self.alt = self.yaw = 0.0
         self.v = [0.0] * 4
         self.auto, self.gimbal, self.remote_battery, self.file = None, 0.0, 80, None
-        self.h264, self.wish, self.garble = False, None, False  # offers a video; what was asked for; sends rubbish instead
+        self.h264, self.wish = False, None  # offers a video; what was asked for
         self.hold_back = 0.0  # seconds the network keeps a picture
+        self.sent_pictures, self.sockets = 0, []
         self.engaged = self.latched = False
         self.remote = {}  # what the person does with the remote: sticks, buttons, mode switch
         self.deaf = False  # the telemetry stops, the pictures go on
@@ -49,15 +50,20 @@ class FakePhone:
         self.server.close()
 
     def _film(self, jpeg):
-        """Every picture a key frame: enough to try the way through the hub."""
-        if self.garble:
-            return [b"\0\0\0\1rubbish"]
+        """Every picture a key frame: enough to try the way through."""
         import av
         from PIL import Image
         picture = av.VideoFrame.from_image(Image.open(io.BytesIO(jpeg)))
         c = av.CodecContext.create("libx264", "w")
         c.width, c.height, c.pix_fmt, c.time_base, c.options = picture.width, picture.height, "yuv420p", Fraction(1, 30), {"tune": "zerolatency", "preset": "ultrafast"}
         return [b"".join(bytes(p) for p in [*c.encode(picture.reformat(format="yuv420p")), *c.encode(None)])]
+
+    def hang_up(self):
+        for s in self.sockets:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def _physics(self):
         last = time.monotonic()
@@ -148,6 +154,7 @@ class FakePhone:
             threading.Thread(target=self._serve, args=(s,), daemon=True).start()
 
     def _serve(self, s):
+        self.sockets.append(s)
         f = s.makefile("rb")
         if f.readline() != f"HITL1 {self.token}\n".encode():
             return s.close()
@@ -171,10 +178,9 @@ class FakePhone:
                         at, jpeg = waiting.popleft()
                         at = int((at + self.delay) * 1e9)
                         if self.wish:
+                            self.sent_pictures += 1
                             for coded in self._film(jpeg):
                                 send(b"F", b"\1" + coded, at)
-                        else:
-                            send(b"J", jpeg, at)
                     time.sleep(0.05)
             except OSError:
                 pass

@@ -47,7 +47,8 @@ class H264(private val width: Int, private val height: Int, kbits: Int, fps: Int
         reader.start()
     }
 
-    fun fits(p: Nv21) = p.width == width && p.height == height
+    /** False too when the encoder broke down: then another is made. */
+    fun fits(p: Nv21) = running && p.width == width && p.height == height
 
     /** Leaves the picture out when the encoder is still busy: late is worse than missing. */
     fun put(p: Nv21, time: Long) {
@@ -90,7 +91,7 @@ class H264(private val width: Int, private val height: Int, kbits: Int, fps: Int
                 codec.releaseOutputBuffer(i, false)
             }
         } catch (e: IllegalStateException) {
-            running = false // the caller sees that nothing comes, and the computer asks for JPEG
+            running = false // see [fits]
         }
     }
 

@@ -1,4 +1,4 @@
-"""Where the state comes from: the phone, a recording of a flight, or a made-up one.
+"""Where the state comes from: the phone, or a made-up aircraft.
 
 Each is an iterable of (phone_ns, telemetry), at the pace it happened. telemetry is None when the
 source itself is gone.
@@ -8,7 +8,6 @@ from __future__ import annotations
 import io
 import json
 import math
-import pathlib
 import socket
 import struct
 import threading
@@ -35,13 +34,19 @@ def receive(f) -> tuple[bytes, int, bytes]:
 
 
 class Phone:
-    """The phone app (MacLink.kt), or hub.py in front of it. Sends the token and pings, nothing else.
+    """The one connection to the phone app (LinkServer.kt): telemetry in, and the seat from which commands go out.
 
-    With hub.py it asks to look only, so that the dashboard and a program that flies keep their places.
+    The seat is taken and left by Control. It ends with the connection, and a new connection does not bring it back.
+    video(coded, phone_ns) gets every picture of the H.264 asked for with wish (width, kbit/s). Without it the phone
+    sends no pictures, which leaves the air to everything else.
     """
 
-    def __init__(self, host: str, port: int, token: str, look_only: bool):
-        self.host, self.port, self.token, self.look_only = host, port, token, look_only
+    def __init__(self, host: str, port: int, token: str, video=None, wish: tuple[int, int] = (1920, 2500)):
+        self.host, self.port, self.token, self.video, self.wish = host, port, token, video, wish
+        self.sock, self.taken, self.seq, self.answers = None, False, 0, {}
+        self.lock = threading.Lock()  # the pings and the commands come from different threads
+
+    # Telemetry
 
     def __iter__(self):
         while True:
@@ -49,107 +54,66 @@ class Phone:
                 yield from self._connection()
             except (OSError, EOFError, ValueError):
                 pass
+            self.sock, self.taken = None, False
             yield 0, None
             time.sleep(1)
 
     def _connection(self):
         with socket.create_connection((self.host, self.port), 3) as s:
             s.settimeout(3)
-            s.sendall(f"HITL1 {self.token}{' look' if self.look_only else ''}\n".encode())
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s.sendall(f"HITL1 {self.token}\n".encode())
             f, ping = s.makefile("rb"), 0.0
             while True:
                 if time.monotonic() > ping:
-                    ping = time.monotonic() + 1
-                    s.sendall(b"P" + struct.pack(">Q", time.time_ns()))
+                    ping = time.monotonic() + 0.5  # the app shows how late these are
+                    self._send(s, b"P" + struct.pack(">Q", time.time_ns()))
                 kind, phone_ns, body = receive(f)
-                if kind == b"T":
+                if kind == b"H":
+                    if self.video and json.loads(body).get("h264"):
+                        self._send(s, b"M" + struct.pack(">ii", *self.wish))
+                    self.sock = s
+                elif kind == b"T":
                     yield phone_ns, json.loads(body)
+                elif kind == b"F" and self.video:
+                    self.video(body[1:], phone_ns)
+                elif kind == b"R":
+                    r = json.loads(body)
+                    self.answers[r["seq"]] = None if r["ok"] else r["error"] or "refused"
 
+    def _send(self, s, data: bytes):
+        with self.lock:
+            s.sendall(data)
 
-class HubSeat:
-    """The place at hub.py for the one program that flies. Taken and left by Control."""
-
-    def __init__(self, host: str, port: int, token: str):
-        self.host, self.port, self.token = host, port, token
-        self.sock, self.seq, self.answers = None, 0, {}
+    # The seat
 
     @property
     def alive(self) -> bool:
-        return self.sock is not None
+        return self.taken
 
     def open(self) -> str | None:
-        try:
-            s = socket.create_connection((self.host, self.port), 1)
-            s.sendall(f"HITL1 {self.token}\n".encode())
-            f = s.makefile("rb")
-            if receive(f)[0] != b"H":
-                raise ValueError
-            s.settimeout(None)
-        except (OSError, EOFError, ValueError):
-            return "another program has it, or no phone"
-        self.sock, self.seq, self.answers = s, 0, {}
-        threading.Thread(target=self._listen, args=(s, f), daemon=True).start()
+        if not self.sock:
+            return "no phone"
+        self.answers, self.taken = {}, True
         return None
 
-    def _listen(self, s, f):
-        try:
-            while True:
-                kind, _, body = receive(f)
-                if kind == b"R" and self.sock is s:
-                    r = json.loads(body)
-                    self.answers[r["seq"]] = None if r["ok"] else r["error"] or "refused"
-        except (OSError, EOFError, ValueError):
-            pass
-        if self.sock is s:
-            self.close()
-
     def action(self, name: str, value: float = 0.0) -> int:
-        self.seq += 1
-        try:
-            self.sock.sendall(struct.pack(">cidB", b"A", self.seq, value, len(name)) + name.encode())
-        except (OSError, AttributeError):
-            self.close()
-        return self.seq
+        return self._ask(lambda n: struct.pack(">cidB", b"A", n, value, len(name)) + name.encode())
 
     def file(self, name: str, data: bytes) -> int:
         """Something for the phone to hand to the aircraft. Its answer comes when the aircraft has it."""
+        return self._ask(lambda n: struct.pack(">ciIB", b"K", n, len(data), len(name)) + name.encode() + data)
+
+    def _ask(self, message) -> int:
         self.seq += 1
         try:
-            self.sock.sendall(struct.pack(">ciIB", b"K", self.seq, len(data), len(name)) + name.encode() + data)
+            self._send(self.sock, message(self.seq))
         except (OSError, AttributeError):
-            self.close()
+            self.taken = False
         return self.seq
 
     def close(self):
-        s, self.sock = self.sock, None
-        if s:
-            try:
-                s.shutdown(socket.SHUT_RDWR)  # wakes _listen, which holds the socket open
-            except OSError:
-                pass
-            s.close()
-
-
-class Recording:
-    """A directory written by hub.py or fly.py (log.jsonl)."""
-
-    def __init__(self, path, speed=1.0, loop=False):
-        self.path, self.speed, self.loop = pathlib.Path(path), speed, loop
-
-    def __iter__(self):
-        while True:
-            began = first = None
-            with open(self.path / "log.jsonl") as f:
-                for line in f:
-                    x = json.loads(line)
-                    if x["k"] != "T":
-                        continue
-                    if first is None:
-                        began, first = time.monotonic(), x["at"]
-                    time.sleep(max(0.0, began + (x["at"] - first) / 1e9 / self.speed - time.monotonic()))
-                    yield x["phone"], x["v"]
-            if not self.loop:
-                return
+        self.taken = False
 
 
 class Mock:
@@ -190,7 +154,7 @@ class Mock:
 
 
 class MockAircraft(Mock):
-    """Stands on the ground and does what it is asked. Also the seat, as HubSeat is one.
+    """Stands on the ground and does what it is asked. Also the seat, as Phone is one.
 
     It flies a mission from the KMZ alone, and says about it what the real one said in its simulator.
     """

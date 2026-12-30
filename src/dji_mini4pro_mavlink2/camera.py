@@ -1,7 +1,7 @@
 """The camera and the gimbal: what they say about themselves, and photo, video, mode and tilt.
 
-None of this moves the aircraft, so it needs no "take control". It borrows the hub's one seat for a
-program for as long as a request takes, and leaves it alone when another program flies.
+None of this moves the aircraft, so it needs no "take control". It borrows the seat for
+as long as a request takes, and leaves it alone while a ground station has control.
 """
 from __future__ import annotations
 

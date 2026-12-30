@@ -1,7 +1,7 @@
 """Writes a small mission for QGroundControl, counted from where the aircraft stands now.
 
-    HITL_TOKEN=... python -m dji_mini4pro_mavlink2.small_plan --hub 127.0.0.1:47102 --bearing 90 first.plan
-    HITL_TOKEN=... python -m dji_mini4pro_mavlink2.small_plan --hub 127.0.0.1:47102 --bearing 90 --survey LAT,LON survey.plan
+    HITL_TOKEN=... python -m dji_mini4pro_mavlink2.small_plan --phone PHONE:47101 --bearing 90 first.plan
+    HITL_TOKEN=... python -m dji_mini4pro_mavlink2.small_plan --phone PHONE:47101 --bearing 90 --survey LAT,LON survey.plan
 
 Take-off to 20 m, 12 m along the bearing, then two steps of 9 m to its right, a photo at each of the
 three places, 2 m/s, camera straight down, as a survey needs it. At the last one it stays in the air: a person lands it or calls it home.
@@ -74,12 +74,12 @@ def main():
     from .__main__ import address
     from .sources import Phone
     a = argparse.ArgumentParser(prog="small_plan")
-    a.add_argument("--hub", type=address, required=True, metavar="HOST:PORT")
+    a.add_argument("--phone", type=address, required=True, metavar="HOST:PORT")
     a.add_argument("--bearing", type=float, required=True, help="where to fly, degrees from true north, clockwise")
     a.add_argument("--survey", type=lambda x: tuple(map(float, x.split(","))), metavar="LAT,LON", help="27 photos for an orthophoto around this place, instead of the 3 of the first flight")
     a.add_argument("out", type=pathlib.Path)
     a = a.parse_args()
-    if not (home := home_point(Phone(*a.hub, os.environ["HITL_TOKEN"], look_only=True))):
+    if not (home := home_point(Phone(*a.phone, os.environ["HITL_TOKEN"]))):
         raise SystemExit("No home point. Is the aircraft on, and has it found its place?")
     a.out.write_text(json.dumps(plan(home, a.bearing, *((SURVEY, SURVEY_HEIGHT, SURVEY_SPEED, a.survey) if a.survey else ())), indent=1))
     print(f"{a.out}: bearing {a.bearing:.0f}, {'around the given place' if a.survey else 'counted from the home point'}")

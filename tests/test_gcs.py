@@ -3,7 +3,6 @@ import json
 import math
 import os
 import socket
-import struct
 import threading
 import time
 
@@ -13,7 +12,7 @@ from pymavlink import mavutil
 from pymavlink.dialects.v20 import common as c
 
 from dji_mini4pro_mavlink2.gcs import Station
-from dji_mini4pro_mavlink2.sources import HubSeat, Mock, MockAircraft, Recording
+from dji_mini4pro_mavlink2.sources import Mock, MockAircraft
 from dji_mini4pro_mavlink2.vehicle import read
 
 
@@ -153,14 +152,6 @@ def test_garbage_does_not_stop_it(rig):
     assert rig.get("HEARTBEAT")
 
 
-def test_recording(tmp_path):
-    with open(tmp_path / "log.jsonl", "w") as f:
-        for i in range(3):
-            f.write(json.dumps({"k": "T", "at": i * 10_000_000, "phone": i, "v": Mock().telemetry(30)}) + "\n")
-        f.write(json.dumps({"k": "J", "at": 1, "byte": 0, "size": 1}) + "\n")
-    assert [p for p, t in Recording(tmp_path) if read(t, p)] == [0, 1, 2]
-
-
 def test_tlog_can_be_read_back(tmp_path):
     with open(tmp_path / "x.tlog", "wb") as f:
         r = Rig(tlog=f)
@@ -212,30 +203,6 @@ def test_the_custom_actions_ask_for_what_is_understood():
     from dji_mini4pro_mavlink2.control import COMMANDS
     with open(os.path.join(os.path.dirname(__file__), "..", "qgc", "mini4pro.json")) as f:
         assert all(a["mavCmd"] in COMMANDS for a in json.load(f)["actions"])
-
-
-def test_a_seat_that_hangs_up():
-    server = socket.create_server(("127.0.0.1", 0))
-    seat = HubSeat(*server.getsockname(), "tok")
-
-    def hub(hello):
-        s, _ = server.accept()
-        s.recv(100)
-        if hello:
-            s.sendall(struct.pack(">IcQ", 2, b"H", 0) + b"{}")
-            s.recv(100)
-        s.close()
-
-    threading.Thread(target=hub, args=(False,), daemon=True).start()
-    assert seat.open() and not seat.alive
-    threading.Thread(target=hub, args=(True,), daemon=True).start()
-    assert seat.open() is None and seat.alive
-    seat.action("land")
-    end = time.monotonic() + 2
-    while seat.alive and time.monotonic() < end:
-        time.sleep(0.01)
-    assert not seat.alive
-    seat.action("land")  # no exception
 
 
 @pytest.mark.parametrize("length", [51, 99, 100, 101])

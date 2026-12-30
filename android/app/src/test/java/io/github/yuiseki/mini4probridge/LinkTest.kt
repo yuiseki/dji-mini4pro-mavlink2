@@ -143,17 +143,12 @@ class LinkTest {
     }
 
     @Test
-    fun picturesAndTelemetryArrive() = serve { server ->
+    fun telemetryArrives() = serve { server ->
         val s = connect(server, "HITL1 secret\n")
         val input = DataInputStream(s.getInputStream())
         read(input)
         server.sendMessage('T', "{}".toByteArray())
         assertEquals("{}", String(read(input).body))
-        server.sendPicture(byteArrayOf(9), 7L)
-        val m = read(input)
-        assertEquals('J', m.type)
-        assertEquals(7L, m.time)
-        assertArrayEquals(byteArrayOf(9), m.body)
     }
 
     @Test
@@ -165,7 +160,7 @@ class LinkTest {
         val s = connect(server, "HITL1 secret\n")
         val input = DataInputStream(s.getInputStream())
         assertEquals("""{"link":1,"h264":1}""", String(read(input).body))
-        assertEquals("null", next()) // a new computer begins with JPEG
+        assertEquals("null", next()) // a new computer begins without pictures
         val out = java.io.DataOutputStream(s.getOutputStream())
         out.writeByte('M'.code); out.writeInt(960); out.writeInt(2500)
         assertEquals("${VideoWish(960, 2500)}", next())
@@ -193,15 +188,13 @@ class LinkTest {
     }
 
     @Test
-    fun onlyTheNewestPictureWaits() {
+    fun theNewestMessagesWaitAndGoBeforePictures() {
         val box = Outbox(maxMessages = 2)
-        box.picture(byteArrayOf(1), 1)
-        box.picture(byteArrayOf(2), 2)
+        box.video(byteArrayOf(2), true, 2)
         listOf("a", "b", "c").forEach { box.message('E', it.toByteArray(), 3) }
         assertEquals("b", String(box.take()!!.body))
         assertEquals("c", String(box.take()!!.body))
-        assertArrayEquals(byteArrayOf(2), box.take()!!.body)
-        assertEquals(1, box.droppedPictures)
+        assertArrayEquals(byteArrayOf(1, 2), box.take()!!.body)
         box.close()
         assertNull(box.take())
     }

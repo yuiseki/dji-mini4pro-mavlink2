@@ -4,9 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.ImageFormat
-import android.graphics.Rect
-import android.graphics.YuvImage
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -24,16 +21,15 @@ import dji.v5.manager.aircraft.virtualstick.VirtualStickStateListener
 import dji.v5.manager.datacenter.MediaDataCenter
 import dji.v5.manager.interfaces.ICameraStreamManager
 import dji.v5.manager.interfaces.ICameraStreamManager.FrameFormat
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Sends the live picture and the telemetry to a computer (see [LinkServer]). Started from adb:
+ * Sends the telemetry, and the live picture when it is asked for, to a computer (see [LinkServer]). Started from adb:
  *
  *   adb shell am broadcast -a io.github.yuiseki.mini4probridge.LINK -p io.github.yuiseki.mini4probridge \
- *       --es cmd start --es token <secret> [--ei port 47101] [--ei width 480] [--ei fps 30] [--ei quality 50] \
+ *       --es cmd start --es token <secret> [--ei port 47101] [--ei fps 30] \
  *       [--es clip <file on the phone>]  plays raw NV21 pictures of 1920 x 1080 instead of the camera's; reading only
  *       [--es preset read|sim|fly|missions]   or by hand:
  *       [--ez fly true --ef speed 1 --ef climb 0.5 --ef yaw 30 --ef floor 1 --ef ceiling 10 --ef radius 20 [--ez real true]]
@@ -52,9 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MacLink private constructor(
     port: Int,
     token: String,
-    private val maxWidth: Int,
     private val fps: Int,
-    private val quality: Int,
     limits: Limits?,
     private val real: Boolean,
     private val missions: MissionLimits?,
@@ -221,22 +215,18 @@ class MacLink private constructor(
         override fun onFrame(frameData: ByteArray, offset: Int, length: Int, width: Int, height: Int, format: FrameFormat) {
             val now = SystemClock.elapsedRealtimeNanos()
             framesSeen++
+            val wish = wanted ?: return
             if (!server.hasClient || now - lastFrame < minGapNanos) return
             if (!encoding.compareAndSet(false, true)) return // still busy with the one before
             lastFrame = now
-            val small = Nv21.shrink(frameData, offset, length, width, height, wanted?.width ?: maxWidth)
+            val small = Nv21.shrink(frameData, offset, length, width, height, wish.width)
             if (small == null) {
                 encoding.set(false)
                 return
             }
             later { // a picture may still come while the link stops
                 try {
-                    if (wanted == null || !film(small, now)) {
-                        val out = ByteArrayOutputStream(64 * 1024)
-                        YuvImage(small.data, ImageFormat.NV21, small.width, small.height, null)
-                            .compressToJpeg(Rect(0, 0, small.width, small.height), quality, out)
-                        server.sendPicture(out.toByteArray(), now)
-                    }
+                    if (wanted == wish) film(small, now)
                 } finally {
                     encoding.set(false)
                 }
@@ -244,21 +234,20 @@ class MacLink private constructor(
         }
     }
 
-    /** Another wish means another encoder; the same one again, a key frame. */
+    /** Another wish means another encoder; the same one again, a key frame; null, no pictures. */
     private fun wish(w: VideoWish?) {
         val new = w?.let { VideoWish(it.width.coerceIn(160, 1920), it.kbits.coerceIn(200, 20_000)) }
         later {
             if (new == null || new != wanted) {
                 video?.close()
                 video = null
-                if (new != wanted) LinkLog.i("link: video ${new ?: "as JPEG"}")
+                if (new != wanted) LinkLog.i("link: video ${new ?: "off"}")
                 wanted = new
             } else video?.key()
         }
     }
 
-    /** False when there is no encoder for it: then it goes on with JPEG. */
-    private fun film(p: Nv21, time: Long): Boolean {
+    private fun film(p: Nv21, time: Long) {
         try {
             if (video?.fits(p) == false) {
                 video?.close()
@@ -266,13 +255,11 @@ class MacLink private constructor(
             }
             val v = video ?: H264(p.width, p.height, wanted!!.kbits, fps, ::filmed).also { video = it }
             v.put(p, time)
-            return true
         } catch (e: Exception) {
             LinkLog.w("link: no H.264: $e")
             video?.close()
             video = null
             wanted = null
-            return false
         }
     }
 
@@ -306,7 +293,7 @@ class MacLink private constructor(
         VirtualStickManager.getInstance().setVirtualStickStateListener(authority)
         DeviceHealthManager.getInstance().addDJIDeviceHealthInfoChangeListener(health)
         handler.post(telemetry)
-        LinkLog.i("link: started port=${server.port} width<=$maxWidth quality=$quality fly=${pilot != null} real=$real")
+        LinkLog.i("link: started port=${server.port} fly=${pilot != null} real=$real")
     }
 
     val status: LinkStatus
@@ -376,9 +363,7 @@ class MacLink private constructor(
                 MacLink(
                     intent.getIntExtra("port", 47101),
                     token,
-                    intent.getIntExtra("width", 480).coerceIn(160, 1920),
                     intent.getIntExtra("fps", 30).coerceIn(1, 30),
-                    intent.getIntExtra("quality", 50).coerceIn(10, 95),
                     limits,
                     preset?.real ?: intent.getBooleanExtra("real", false),
                     preset?.mission?.takeIf { intent.getBooleanExtra(ON_SCREEN, false) },

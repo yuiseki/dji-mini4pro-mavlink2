@@ -8,9 +8,6 @@ license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = []
 
-[project.optional-dependencies]
-video = ["av>=14", "pillow>=11"]  # the hub: H.264 from the phone instead of single JPEGs
-
 [project.scripts]
 dji-mini4pro-mavlink2 = "dji_mini4pro_mavlink2.__main__:main"
 

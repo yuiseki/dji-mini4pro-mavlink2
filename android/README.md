@@ -29,7 +29,7 @@ Android may say that the app is not 16 KB aligned. That is about DJI's libraries
 
 ```sh
 export HITL_TOKEN=$(openssl rand -hex 16)          # a secret between the phone and the computer; keep it
-ADB_SERIAL=... DJI_APPLICATION_ID=your.id ../hub/phone.sh read
+ADB_SERIAL=... DJI_APPLICATION_ID=your.id ./phone.sh read
 ```
 
 The app has to be on the screen, unlocked, at that moment. After that a foreground service keeps the link going, and the buttons on the screen can start it again without adb. The presets are in `Preset.kt`:

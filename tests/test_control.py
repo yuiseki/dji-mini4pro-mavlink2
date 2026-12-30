@@ -264,7 +264,7 @@ def test_losing_the_phone_ends_the_command_and_the_control(rig):
     assert rig.send(LAND) == [LATER]  # nothing comes back by itself
 
 
-def test_the_hub_closing_the_seat_ends_it_too(rig):
+def test_losing_the_seat_ends_it_too(rig):
     rig.send(ALLOW, 1)
     rig.send(TAKEOFF)
     rig.seat.alive = False

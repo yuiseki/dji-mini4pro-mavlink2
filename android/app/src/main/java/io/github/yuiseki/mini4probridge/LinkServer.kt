@@ -13,14 +13,12 @@ import java.security.MessageDigest
 class OutMessage(val type: Char, val time: Long, val body: ByteArray)
 
 /**
- * What waits to be sent. Small messages keep their order and go first; of the pictures
- * only the newest waits, so a slow network makes the video jump instead of lag.
- * A video has pictures that build on the one before. When too many wait, all of them go, and it starts again at a key frame.
+ * What waits to be sent. Small messages keep their order and go first. The pictures of a video build on the one before:
+ * when too many wait, all of them go, and it starts again at a key frame. So a slow network makes the video jump instead of lag.
  */
 class Outbox(private val maxMessages: Int = 200) {
     private val lock = Object()
     private val messages = ArrayDeque<OutMessage>()
-    private var picture: OutMessage? = null
     private val video = ArrayDeque<OutMessage>()
     private var broken = true
     private var closed = false
@@ -31,12 +29,6 @@ class Outbox(private val maxMessages: Int = 200) {
     fun message(type: Char, body: ByteArray, time: Long) = synchronized(lock) {
         if (messages.size >= maxMessages) messages.removeFirst()
         messages.addLast(OutMessage(type, time, body))
-        lock.notifyAll()
-    }
-
-    fun picture(jpeg: ByteArray, time: Long) = synchronized(lock) {
-        if (picture != null) droppedPictures++
-        picture = OutMessage('J', time, jpeg)
         lock.notifyAll()
     }
 
@@ -58,9 +50,9 @@ class Outbox(private val maxMessages: Int = 200) {
 
     /** Waits for the next message. Null once closed. */
     fun take(): OutMessage? = synchronized(lock) {
-        while (!closed && messages.isEmpty() && picture == null && video.isEmpty()) lock.wait()
+        while (!closed && messages.isEmpty() && video.isEmpty()) lock.wait()
         if (closed) return null
-        messages.removeFirstOrNull() ?: video.removeFirstOrNull() ?: picture.also { picture = null }
+        messages.removeFirstOrNull() ?: video.removeFirstOrNull()
     }
 
     fun close() = synchronized(lock) {
@@ -73,7 +65,7 @@ class Outbox(private val maxMessages: Int = 200) {
     }
 }
 
-/** What the computer wants to see. No wish: single JPEGs, as at the start. */
+/** What the computer wants to see. No wish: no pictures, as at the start. */
 data class VideoWish(val width: Int, val kbits: Int)
 
 /** Takes what the computer asks for. Called on the connection's own thread. */
@@ -91,9 +83,9 @@ interface CommandSink {
  *
  * The computer opens with "HITL1 <token>\n". After that every message to it is
  * length (int), type (one byte), time (long, [clock]), body; big endian.
- * H hello, J a JPEG, F a picture of an H.264 video (one byte, 1 for a key frame, then Annex B), T telemetry, E an event, P the answer to a ping.
+ * H hello, F a picture of an H.264 video (one byte, 1 for a key frame, then Annex B), T telemetry, E an event, P the answer to a ping.
  * A ping is 'P' and 8 bytes, which come back as the body.
- * 'M', width (int), kbit/s (int) asks for H.264, and again for a key frame; 0 and 0 for JPEG. Nobody gets it without asking.
+ * 'M', width (int), kbit/s (int) asks for H.264, and again for a key frame; 0 and 0 ends it. No picture is sent without asking.
  *
  * With a sink there are three more, and R answers them:
  * 'V', seq (int), forward, right, up (m/s), yaw rate (deg/s) as doubles
@@ -138,10 +130,6 @@ class LinkServer(
 
     fun sendMessage(type: Char, body: ByteArray) {
         client?.box?.message(type, body, clock())
-    }
-
-    fun sendPicture(jpeg: ByteArray, time: Long) {
-        client?.box?.picture(jpeg, time)
     }
 
     /** False when it was left out. */

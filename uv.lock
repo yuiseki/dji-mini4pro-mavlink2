@@ -119,15 +119,6 @@ name = "dji-mini4pro-mavlink2"
 version = "0.1.0"
 source = { editable = "." }
 
-[package.optional-dependencies]
-video = [
-    { name = "av", version = "17.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "av", version = "18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
-    { name = "av", version = "19.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-]
-
 [package.dev-dependencies]
 dev = [
     { name = "av", version = "17.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -143,11 +134,6 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "av", marker = "extra == 'video'", specifier = ">=14" },
-    { name = "pillow", marker = "extra == 'video'", specifier = ">=11" },
-]
-provides-extras = ["video"]
 
 [package.metadata.requires-dev]
 dev = [
