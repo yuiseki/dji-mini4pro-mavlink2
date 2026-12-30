@@ -96,6 +96,19 @@ With `--commands` QGroundControl's own camera panel takes photos, changes betwee
 
 `--tlog FILE` records every packet of both directions. QGroundControl and pymavlink can read it.
 
+## With other open-source tools
+
+From a plan to a map that others can use, each step with a tool that already exists:
+
+| step | tool | with this bridge |
+|---|---|---|
+| plan the flight | [DroneTM](https://github.com/hotosm/drone-tm), or QGroundControl's Survey | a DroneTM plan was **flown twice for real**, 27 of 27 photos each time. A QGroundControl survey: with a made-up aircraft only |
+| fly it | [QGroundControl](https://qgroundcontrol.com/), or a program with [pymavlink](https://github.com/ArduPilot/pymavlink) | **flown for real** from QGroundControl, and from a small program of our own. The pymavlink examples here: with a made-up aircraft only |
+| make a map of the photos | [OpenDroneMap](https://github.com/OpenDroneMap/ODM) | **done** with the photos of both flights: a GeoTIFF for each. [WebODM](https://github.com/WebODM/WebODM) puts a web page around the same software; not tried here |
+| share the map | [OpenAerialMap](https://openaerialmap.org/) | not tried. It takes GeoTIFFs like these, under an open licence (CC BY 4.0). DroneTM can also process the photos and hand the map over by itself; not tried here either |
+
+The bridge does only the second step, and speaks to none of the others directly: a plan file goes in, and the photos stay on the aircraft's card until you copy them. They are ordinary JPEGs with their GPS places, so nothing has to be converted.
+
 ## Real flights
 
 On 2026-12-30, outdoors in almost no wind (0.2 m/s), with one Mini 4 Pro, an RC-N2, a Pixel 7 and a MacBook Pro. A person held the remote and approved each flight.
