@@ -15,6 +15,9 @@ import dji.sdk.keyvalue.value.common.LocationCoordinate3D
 import dji.sdk.keyvalue.value.flightcontroller.FlightControlAuthorityChangeReason
 import dji.v5.manager.diagnostic.DJIDeviceHealthInfoChangeListener
 import dji.v5.manager.diagnostic.DeviceHealthManager
+import dji.v5.manager.aircraft.perception.PerceptionManager
+import dji.v5.manager.aircraft.perception.listener.ObstacleDataListener
+import dji.v5.manager.aircraft.perception.listener.PerceptionInformationListener
 import dji.v5.manager.aircraft.virtualstick.VirtualStickManager
 import dji.v5.manager.aircraft.virtualstick.VirtualStickState
 import dji.v5.manager.aircraft.virtualstick.VirtualStickStateListener
@@ -198,12 +201,36 @@ class MacLink private constructor(
         values["Health"] = now
     }
 
+    private val obstacles = Obstacles(SystemClock::elapsedRealtime)
+    private val distances = ObstacleDataListener { d ->
+        obstacles.heard(d.horizontalAngleInterval, d.horizontalObstacleDistance, d.upwardObstacleDistance, d.downwardObstacleDistance)
+    }
+
+    @Volatile
+    private var avoidance: String? = null
+
+    /** Whether the aircraft's own avoidance is on, and at which distances. Looked at, never changed. */
+    private val perception = PerceptionInformationListener { p ->
+        // Without an aircraft the SDK says that all is off, which is not known.
+        val now = if (values["Connection"] != true) null else LinkJson.of(linkedMapOf(
+            "type" to p.obstacleAvoidanceType, "horizontal" to p.isHorizontalObstacleAvoidanceEnabled, "up" to p.isUpwardObstacleAvoidanceEnabled,
+            "down" to p.isDownwardObstacleAvoidanceEnabled, "brakeAt" to p.horizontalObstacleAvoidanceBrakingDistance, "warnAt" to p.horizontalObstacleAvoidanceWarningDistance,
+            // Whether the sensors that way are at work, which is not the same as switched on.
+            "seesAhead" to p.forwardObstacleAvoidanceWorking, "seesBehind" to p.backwardObstacleAvoidanceWorking, "seesLeft" to p.leftSideObstacleAvoidanceWorking,
+            "seesRight" to p.rightSideObstacleAvoidanceWorking, "seesUp" to p.upwardObstacleAvoidanceWorking, "seesDown" to p.downwardObstacleAvoidanceWorking,
+        ))
+        if (now != avoidance) LinkLog.i("link: avoidance $now")
+        avoidance = now
+    }
+
     private val telemetry = object : Runnable {
         override fun run() {
             pilot?.let(::feed)
             if (server.hasClient) {
                 values["framesSeen"] = framesSeen
                 values["simulator"] = simulated
+                obstacles.now()?.let { values["Obstacles"] = it } ?: values.remove("Obstacles")
+                avoidance?.takeIf { values["Connection"] == true }?.let { values["Avoidance"] = LinkJson.Ready(it) } ?: values.remove("Avoidance")
                 Mission.values.let(values::putAll)
                 pilot?.let { values["engaged"] = it.engaged }
                 if (pilot != null) values["real"] = real
@@ -294,6 +321,8 @@ class MacLink private constructor(
         else MediaDataCenter.getInstance().cameraStreamManager.addFrameListener(ComponentIndexType.LEFT_OR_MAIN, FrameFormat.NV21, frames)
         VirtualStickManager.getInstance().setVirtualStickStateListener(authority)
         DeviceHealthManager.getInstance().addDJIDeviceHealthInfoChangeListener(health)
+        PerceptionManager.getInstance().addObstacleDataListener(distances)
+        PerceptionManager.getInstance().addPerceptionInformationListener(perception)
         handler.post(telemetry)
         LinkLog.i("link: started port=${server.port} fly=${pilot != null} real=$real")
     }
@@ -309,6 +338,8 @@ class MacLink private constructor(
         VirtualStickManager.getInstance().removeVirtualStickStateListener(authority)
         MediaDataCenter.getInstance().cameraStreamManager.removeFrameListener(frames)
         DeviceHealthManager.getInstance().removeDJIDeviceHealthInfoChangeListener(health)
+        PerceptionManager.getInstance().removeObstacleDataListener(distances)
+        PerceptionManager.getInstance().removePerceptionInformationListener(perception)
         keys.stop()
         server.stop()
         encoder.execute { video?.close() }

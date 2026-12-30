@@ -5,6 +5,11 @@ object LinkJson {
     fun of(values: Map<String, Any?>): String =
         values.entries.joinToString(",", "{", "}") { (k, v) -> "${quote(k)}:${value(v)}" }
 
+    /** Text that is JSON already, to be put inside another. */
+    class Ready(private val text: String) {
+        override fun toString() = text
+    }
+
     private fun value(v: Any?): String = when (v) {
         null -> "null"
         is Boolean, is Int, is Long, is Short, is Byte -> v.toString()
