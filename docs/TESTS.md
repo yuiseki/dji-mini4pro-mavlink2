@@ -62,6 +62,7 @@ The packets of the second survey, compared afterwards with what the phone had se
 - **MAVSDK 4.8.0**, `interop/mavsdk_check.py`: 74 checks, among them seven of MAVSDK's calls that cannot work with a vehicle that is not PX4 or ArduPilot. Found and changed: SYS_STATUS was missing, from which MAVSDK takes whether the position is good; and the standard mode the aircraft was in already was answered with "not now".
 - **MAVProxy 1.8.75**, `interop/mavproxy_check.py`: 20 steps typed into its prompt: telemetry, parameters, files, a mission with two photos to the landing, take-off, a push by velocity, return as a standard mode. Found and changed: answers of the file transfer carried session 0 instead of the number that was asked with, and MAVProxy dropped them.
 - **MAVLink Server 0.11.1**, `interop/mavlink_server_check.py`: 12 checks over REST and WebSocket, from the list of vehicles to a mission with a photo and its landing.
+- **MAVLink Camera Manager t3.26.4**, `interop/camera_manager_check.py`: 9 checks, with a test picture of 1280 x 720 sent by the bridge's own RTP sender, and MAVLink Server between the three. The manager found out the format, decoded a picture without faults, and showed its camera (component 106) next to the bridge's (100). Not tried: its WebRTC and RTSP outputs, and the aircraft's picture.
 
 ## What QGC asks and does
 

@@ -223,3 +223,11 @@ Works: telemetry (`status`), `param show`, `ftp list`, `wp load` and `wp list`, 
 - **Start it with `--web-server 127.0.0.1:8080`.** By default it listens to the whole network and asks nobody who they are. The bridge takes commands only from its own computer, but the server is on that computer: whoever reaches its port can then fly the aircraft.
 - JSON has no NaN, which a mission needs for "no heading". The server reads JSON5: send `NaN` as it is.
 - Take a system id of your own in the messages you send, not the vehicle's 1.
+
+### MAVLink Camera Manager t3.26.4
+
+[mavlink/mavlink-camera-manager](https://github.com/mavlink/mavlink-camera-manager) can take the bridge's video and offer it to others, web pages for example. Works: a stream with the source `Redirect` and the address `udp://127.0.0.1:5600`, tried with a test picture. The vehicle then has two cameras, 100 (the bridge's, which takes photos and records) and 106 (the manager's, which only shows), and each answers for itself.
+
+- Port 5600 has one listener at a time: the manager or QGroundControl on the same computer, not both.
+- Both speak MAVLink, so something has to join them: MAVLink Server with `udpserver:127.0.0.1:14550 tcpserver:127.0.0.1:5777`, and the manager with `--mavlink=tcpout:127.0.0.1:5777`.
+- Its web page, too, is open to the whole network unless started with `--rest-server 127.0.0.1:6020`.
