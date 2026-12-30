@@ -2,6 +2,10 @@
 
 Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundControl displays it.
 
+![A Mini 4 Pro is switched on, the app on the remote's phone finds it, and its live picture moves in QGroundControl as the aircraft is turned by hand](docs/demo.gif)
+
+In real time, with cuts between the scenes. The aircraft's registration mark is blurred. [Smoother, without sound (MP4)](docs/demo.mp4)
+
 An independent project. It is not made, approved or supported by DJI, MAVLink, Dronecode or QGroundControl; their names only say what it works with.
 
 **Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record, tilt the camera, and upload and fly a mission. Settings are always refused.
