@@ -172,7 +172,9 @@ class MonitorActivity : Activity() {
     private fun start(preset: Preset) {
         val token = LinkService.token(this) ?: return toast("No token yet: the first start has to come from the computer")
         LinkService.send(this, Intent().putExtra("cmd", "start").putExtra("token", token).putExtra("preset", preset.name).putExtra(MacLink.ON_SCREEN, true))
-        toast(if (preset.real) "The computer may fly now" else "Started, view only")
+        val near = preset.limits?.let { "Flying: ${it.radius.toInt()} m around, ${it.ceiling.toInt()} m high" }
+        val far = preset.mission?.let { "Missions: ${it.radius.toInt()} m around, ${it.height.toInt()} m high" }
+        toast(listOfNotNull(near, far).joinToString("\n").ifEmpty { "Started, view only" })
     }
 
     private fun unlock() {
@@ -277,19 +279,19 @@ class MonitorActivity : Activity() {
         val buttons = LinearLayout(this)
         fun button(label: String, restart: Boolean, long: Boolean, act: () -> Unit) {
             val b = text(14f).apply {
-                text = if (long) "$label\n(hold)" else label
+                text = if (long) "$label\n(long press)" else label
                 maxLines = 2
                 gravity = Gravity.CENTER
                 background = box(BUTTON)
                 setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, 2)
-                if (long) { setOnLongClickListener { act(); true }; setOnClickListener { toast("Press and hold") } } else setOnClickListener { act() }
+                if (long) { setOnLongClickListener { act(); true }; setOnClickListener { toast("Needs a long press") } } else setOnClickListener { act() }
             }
             if (restart) restarts += b
             buttons.put(b, 1f, if (buttons.childCount == 0) 0 else 6)
         }
         button("View only", restart = true, long = false) { start(Preset.READ) }
-        button("Allow flying: garden", restart = true, long = true) { start(Preset.GARDEN) }
-        button("Allow flying: field", restart = true, long = true) { start(Preset.FIELD) }
+        button("Allow flying", restart = true, long = true) { start(Preset.FLY) }
+        button("Allow flying + missions", restart = true, long = true) { start(Preset.MISSIONS) }
         button("Unlock", restart = false, long = true, act = ::unlock)
         button("Return height ${Monitor.HOME_HEIGHT} m", restart = true, long = true, act = ::homeHeight)
 

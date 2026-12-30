@@ -13,7 +13,7 @@ import java.util.zip.ZipOutputStream
 /** missions/bridge.kmz was written by mini4pro-mavlink: 4 points at 20 m, 2 m/s, 3 photos, up to 20 m away. */
 class MissionCheckTest {
     private val home = 35.3606 to 138.7274
-    private val limits = Preset.FIELD.mission!!
+    private val limits = Preset.MISSIONS.mission!!
     private val good = file().let { zip ->
         generateSequence { zip.nextEntry }.first { it.name == "wpmz/waylines.wpml" }
         zip.readBytes().toString(Charsets.UTF_8)
@@ -83,5 +83,5 @@ class MissionCheckTest {
     }
 
     @Test
-    fun onlyTheFieldHasMissions() = assertEquals(listOf(Preset.FIELD), Preset.values().filter { it.mission != null })
+    fun onlyOnePresetHasMissions() = assertEquals(listOf(Preset.MISSIONS), Preset.values().filter { it.mission != null })
 }

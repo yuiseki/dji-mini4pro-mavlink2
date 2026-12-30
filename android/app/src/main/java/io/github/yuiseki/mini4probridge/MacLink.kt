@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   adb shell am broadcast -a io.github.yuiseki.mini4probridge.LINK -p io.github.yuiseki.mini4probridge \
  *       --es cmd start --es token <secret> [--ei port 47101] [--ei width 480] [--ei fps 30] [--ei quality 50] \
  *       [--es clip <file on the phone>]  plays raw NV21 pictures of 1920 x 1080 instead of the camera's; reading only
- *       [--es preset read|sim|garden|field]   or by hand:
+ *       [--es preset read|sim|fly|missions]   or by hand:
  *       [--ez fly true --ef speed 1 --ef climb 0.5 --ef yaw 30 --ef floor 1 --ef ceiling 10 --ef radius 20 [--ez real true]]
  *   adb shell am broadcast ... --es cmd sim_start  (and sim_stop, after `start`)
  *   adb shell am broadcast ... --es cmd home_height --ei metres 60  (20 to 120, after `start`)
@@ -102,14 +102,14 @@ class MacLink private constructor(
 
     private fun missionBlocked(file: File): String? = when {
         !real -> if (simulated) null.also { review(file) } else "the simulator is not running"
-        missions == null -> "missions need the field button on the phone"
+        missions == null -> "missions need the button \"Allow flying + missions\" on the phone"
         else -> refuse(file, missions)
     }
 
     private fun refuse(file: File, limits: MissionLimits) = MissionCheck.refuse(file.inputStream(), limits, home(), values["GoHomeHeight"] as? Int)
 
     /** What the check for a real flight would say. For the log only, so that it is not first run on the day. */
-    fun review(file: File) = Preset.FIELD.mission?.let { LinkLog.i("link: mission for the field: ${if (file.isFile) refuse(file, it) ?: "ok" else "no file"}") }
+    fun review(file: File) = Preset.MISSIONS.mission?.let { LinkLog.i("link: mission for a real flight: ${if (file.isFile) refuse(file, it) ?: "ok" else "no file"}") }
 
     private fun home() = (values["HomeLocation"] as? LocationCoordinate2D)?.takeIf { values["IsHomeLocationSet"] == true }?.let { it.latitude to it.longitude }
 
