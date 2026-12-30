@@ -1,6 +1,7 @@
 import math
 
 import pytest
+from pymavlink import mavutil
 
 from dji_mini4pro_mavlink2 import mavlink_common as m
 from dji_mini4pro_mavlink2 import messages
@@ -50,6 +51,16 @@ def test_attitude_is_in_radians_with_unknown_rates():
     assert messages.attitude(state(AircraftAttitude=None), None) is None
 
 
+def test_sys_status_says_only_what_is_known():
+    gps = m.MAV_SYS_STATUS_SENSOR_GPS
+    x = wire(messages.sys_status(state(Voltage=7900, Current=-4500, CellVoltages="[3950, 3949]", ChargeRemainingInPercent=83, GPSSignalLevel="LEVEL_4"), None))
+    assert (x.voltage_battery, x.current_battery, x.battery_remaining) == (7899, 450, 83)
+    assert x.onboard_control_sensors_present == x.onboard_control_sensors_enabled == gps and x.onboard_control_sensors_health == gps
+    x = wire(messages.sys_status(state(Voltage=None, Current=None, CellVoltages=None, ChargeRemainingInPercent=None, GPSSignalLevel="LEVEL_1"), None))
+    assert (x.voltage_battery, x.current_battery, x.battery_remaining) == (0xFFFF, -1, -1)
+    assert x.onboard_control_sensors_health == 0
+
+
 def test_battery():
     b = wire(messages.battery(state(Voltage=7900, Current=-4500, CellVoltages="[3950, 3949]", BatteryTemperature=31.5, ChargeRemainingInPercent=83), None))
     assert (b.voltages[:3], b.current_battery, b.temperature, b.battery_remaining) == ([3950, 3949, 0xFFFF], 450, 3150, 83)
@@ -67,7 +78,7 @@ def test_heartbeat_says_what_is_running():
     h = wire(messages.heartbeat(state(AreMotorsOn=True, VirtualStickEnabled=True, FCFlightMode="JOYSTICK"), None))
     assert h.autopilot == m.MAV_AUTOPILOT_GENERIC
     assert h.base_mode & m.MAV_MODE_FLAG_SAFETY_ARMED and h.base_mode & m.MAV_MODE_FLAG_GUIDED_ENABLED
-    assert h.custom_mode == 17
+    assert h.custom_mode == 117
     h = wire(messages.heartbeat(state(AreMotorsOn=False, FCFlightMode="SOMETHING_NEW"), None))
     assert not h.base_mode & m.MAV_MODE_FLAG_SAFETY_ARMED
     assert h.custom_mode == 255
@@ -93,6 +104,8 @@ def test_only_a_mini_4_pro_is_a_vehicle():
 def test_every_mode_has_its_own_number_and_none_can_be_chosen_without_commands():
     seen = [wire(messages.available_mode(i)) for i in range(1, len(MODES) + 1)]
     assert len({x.custom_mode for x in seen}) == len(MODES)
+    # pymavlink and what is built on it read the number of any multicopter as ArduCopter's, where 6 is RTL.
+    assert not {x.custom_mode for x in seen} & set(mavutil.mode_mapping_acm)
     assert all(x.properties & m.MAV_MODE_PROPERTY_NOT_USER_SELECTABLE for x in seen)
 
 

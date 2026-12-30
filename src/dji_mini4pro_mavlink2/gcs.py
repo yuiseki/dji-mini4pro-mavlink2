@@ -136,6 +136,9 @@ class Station:
         command = MODE_COMMANDS.get(whole(p[0]))
         if command is None:
             return self._ack(SET_MODE, m.MAV_RESULT_FAILED, by)
+        if command == PAUSE and state.flying and state.mode == "GPS_ATTI" and self.control.owner == by and not self.control.pending:
+            self.offboard.end("another command")
+            return self._ack(SET_MODE, m.MAV_RESULT_ACCEPTED, by)  # it hovers already
         go_on = command == START and self.mission.busy and self.mission.paused
         command = PAUSE if go_on else command
         self.as_mode.add((command, by))

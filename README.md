@@ -59,6 +59,8 @@ From a plan to a map that others can use, each step with a tool that already exi
 
 The bridge does only the second step, and speaks to none of the others directly: a plan file goes in, and the photos stay on the aircraft's card until you copy them. They are ordinary JPEGs with their GPS places, so nothing has to be converted.
 
+Other MAVLink software than QGroundControl was tried too, with a made-up aircraft: [what works with which](MAVLINK_COMPATIBILITY.md#with-other-software).
+
 ## How it works
 
 ![DJI Mini 4 Pro, DJI's radio, DJI RC-N2, USB, a phone with the app, Wi-Fi, a computer with this bridge, MAVLink 2 over UDP, ground station. The DJI RC-N2, the phone and the computer stand in for the telemetry radio, and a safety pilot holds the DJI RC-N2.](docs/overview.png)

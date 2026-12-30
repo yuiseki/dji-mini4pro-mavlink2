@@ -94,6 +94,15 @@ def battery(s: State, amsl):
         -1 if s.battery is None else s.battery)
 
 
+def sys_status(s: State, amsl):
+    """Many ground stations read the battery from here. GPS is the only sensor DJI says anything about."""
+    gps = m.MAV_SYS_STATUS_SENSOR_GPS
+    volts = sum(s.battery_cells) if s.battery_cells else s.battery_volts
+    return m.MAVLink_sys_status_message(
+        gps, gps, gps if (s.gps_level or 0) >= 3 else 0, 0, round(volts * 1000) if volts else U16,
+        -1 if s.battery_amps is None else max(0, round(s.battery_amps * 100)), -1 if s.battery is None else s.battery, 0, 0, 0, 0, 0, 0)
+
+
 def extended_state(s: State, amsl):
     if s.motors is None or s.flying is None:
         landed = m.MAV_LANDED_STATE_UNDEFINED
@@ -124,6 +133,7 @@ STREAMS = {
     m.MAVLINK_MSG_ID_VFR_HUD: (vfr_hud, 5),
     m.MAVLINK_MSG_ID_GPS_RAW_INT: (gps_raw, 2),
     m.MAVLINK_MSG_ID_BATTERY_STATUS: (battery, 1),
+    m.MAVLINK_MSG_ID_SYS_STATUS: (sys_status, 1),
     m.MAVLINK_MSG_ID_EXTENDED_SYS_STATE: (extended_state, 2),
     m.MAVLINK_MSG_ID_HOME_POSITION: (home, 0.5),
     m.MAVLINK_MSG_ID_CURRENT_MODE: (current_mode, 0.5),

@@ -59,6 +59,10 @@ class Mission:
             self._ask()
         elif kind == "MISSION_ITEM_INT":
             self._take(q, by)
+        elif kind == "MISSION_ITEM" and self.incoming is not None and by == self.by:
+            self.incoming = None
+            self.say("Plan refused: MISSION_ITEM is a metre off, send MISSION_ITEM_INT", True)
+            self._ack(by, m.MAV_MISSION_UNSUPPORTED)
         elif kind == "MISSION_CLEAR_ALL":
             if self.busy:
                 return self._ack(by, m.MAV_MISSION_DENIED)

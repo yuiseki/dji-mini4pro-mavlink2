@@ -28,8 +28,10 @@ What this bridge makes of a DJI Mini 4 Pro, service by service of the [MAVLink m
 The bridge says what it is: `MAV_AUTOPILOT_GENERIC`. It does not pretend to be PX4 or ArduPilot. That has a price:
 
 - **QGroundControl** does not send take-off, land, return, pause, go to or start mission to such a vehicle. Its [custom actions](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/custom_actions/custom_actions.html) do: [qgc/mini4pro.json](qgc/mini4pro.json) has the buttons. The map, the instruments, the Plan View, the camera panel and the video need nothing.
-- **MAVSDK** (4.7.0 for Python, with the made-up aircraft) works for telemetry, `mission_raw`, camera and gimbal, and for `action.takeoff` after `set_takeoff_altitude(0)` and `action.land`. Taking control, return, hold and mission start have to be sent as commands with `mavlink_direct`, because MAVSDK sends PX4's mode numbers instead. The flight mode is always "unknown". `action.arm()` is DENIED.
-- **pymavlink** can send everything: see [examples/fly_plan.py](examples/fly_plan.py).
+- **MAVSDK** calls hold, return, offboard and mission start by PX4's numbers. Its `modes` plugin does the same with standard modes, and works.
+- **pymavlink** can send everything: see [examples/](examples/).
+
+[With other software](#with-other-software) says more.
 
 ## Heartbeat
 
@@ -47,6 +49,7 @@ One for the vehicle (component 1, quadrotor) and one for the camera (component 1
 | BATTERY_STATUS | 1 | `ChargeRemainingInPercent`, `CellVoltages`, `Voltage`, `Current`, `BatteryTemperature` | without cell voltages the total is sent as one cell |
 | EXTENDED_SYS_STATE | 2 | `IsFlying`, `AreMotorsOn`, `FCFlightMode` |  |
 | HOME_POSITION | 0.5 | `HomeLocation` | needs `--takeoff-amsl`; its altitude is that of take-off |
+| SYS_STATUS | 1 | the battery again, `GPSSignalLevel` | GPS is the only sensor in it: DJI says nothing about the others |
 | CURRENT_MODE | 0.5 | `FCFlightMode` | goes with AVAILABLE_MODES |
 | SYSTEM_TIME | 1 | | the UTC is the computer's, the other time the phone's |
 | STATUSTEXT | on connect |  |  |
@@ -99,6 +102,7 @@ Everything else in a plan is refused, with the item and the reason. Without a re
 | MAV_CMD_MISSION_START | gives the KMZ to the phone and starts it. ACCEPTED when the aircraft has begun |
 | DO_PAUSE_CONTINUE | `pauseMission`, `resumeMission` |
 | starting at another item, fences, rally points, partial lists | refused |
+| MISSION_ITEM, the old form | refused with a reason: its places are rounded to a metre or more. MISSION_REQUEST_INT asks for the exact one |
 
 QGroundControl's Survey flies on while it takes photos; here the aircraft stops for each one, so it takes longer than QGroundControl says. Up to 500 points in the simulator; for a real flight the phone lets only small ones through, 30 points within 25 m (see the [HOWTO](HOWTO.md#missions)).
 
@@ -142,7 +146,7 @@ AVAILABLE_MODES lists DJI's modes with their names. CURRENT_MODE and the heartbe
 | LAND | AUTO_LANDING | NAV_LAND |
 | TAKEOFF | AUTO_TAKE_OFF | NAV_TAKEOFF |
 
-The same rules hold as for those commands: `--commands`, and control taken first. Any other standard mode is FAILED. All other modes of DJI are `NON_STANDARD` and "not user selectable", and so are all of them without `--commands`. DO_SET_MODE with a mode number is UNSUPPORTED.
+The same rules hold as for those commands: `--commands`, and control taken first. The mode the aircraft is in already is ACCEPTED. Any other standard mode is FAILED. The mode numbers are DJI's plus 100, because pymavlink and what is built on it read those of any multicopter as ArduCopter's: DJI's 6, hovering, was shown as RTL. All other modes of DJI are `NON_STANDARD` and "not user selectable", and so are all of them without `--commands`. DO_SET_MODE with a mode number is UNSUPPORTED.
 
 ## Time Synchronization
 
@@ -163,7 +167,7 @@ SET_POSITION_TARGET_LOCAL_NED, with velocities and if wanted a yaw rate. [exampl
 - **The phone limits it**, whatever is asked: 1 m/s, 10 m from where it began, 10 m high, as the app starts for flying.
 - **A stop holds.** After any other command, or when the person takes over with a stick or the pause button, setpoints are ignored until the program has sent none for 2 s. After a takeover the phone has to be unlocked as well.
 
-The same part of the app has followed a person by velocities in a real flight, from another program. This way through the bridge has steered a real Mini 4 Pro in its own simulator, but has not flown for real. QGroundControl has no use for it. MAVSDK's `offboard` was not tried.
+The same part of the app has followed a person by velocities in a real flight, from another program. This way through the bridge has steered a real Mini 4 Pro in its own simulator, but has not flown for real. QGroundControl has no use for it.
 
 ## Component Metadata
 
@@ -172,3 +176,32 @@ COMPONENT_METADATA points to `mftp:///general.json`, and that to `parameter.json
 ## File Transfer
 
 MAVLink FTP, for reading: list, open, read, burst read, checksum. There are only the two files above, made by the bridge; nothing of the computer's or the phone's disk can be reached. Whatever would write is refused with FILE_PROTECTED. Photos come off the aircraft by USB.
+
+## With other software
+
+Tried with the bridge and its made-up aircraft. `interop/` has the programs that did it; details are in [docs/TESTS.md](docs/TESTS.md#with-other-software).
+
+### pymavlink 2.4.50
+
+Works: everything the bridge offers, also through `mavutil`, `mavwp`, `mavparm`, `mavftp` and `mavlogdump`, with the dialects `common` and `ardupilotmega`.
+
+| | |
+|---|---|
+| `flightmode` | `Mode(106)` and the like. pymavlink knows only the modes of PX4 and ArduPilot; `set_mode()` has none for this vehicle |
+| `mavparm.mavset()` | says that it worked, and keeps the new value. The bridge refused: ask again with `param_fetch_one()` |
+| AVAILABLE_MODES, CURRENT_MODE, COMPONENT_METADATA | arrive as unknown messages, because 2.4.50 is older than they are. `packet_loss()` counts them as lost |
+
+### MAVSDK 4.8.0 for Python
+
+Works: `telemetry`, `param` (reading), `ftp` (reading), `component_metadata`, `modes`, `mission_raw` with a QGroundControl plan, `camera`, `gimbal`, `offboard.set_velocity_body`, `action.land`.
+
+| | instead |
+|---|---|
+| no call takes control | NAV_GUIDED_ENABLE with `mavlink_direct`, before anything that moves |
+| `action.takeoff()` is DENIED, because it asks for 2.5 m | `action.set_takeoff_altitude(0)` once, or `modes.set_mode("Takeoff")` |
+| `action.hold()`, `action.return_to_launch()`, `mission_raw.start_mission()` | `modes.set_mode("Position")`, `("Safe Recovery")`, `("Mission")` |
+| `offboard.start()` and `stop()` raise UNKNOWN | the setpoints are sent and flown all the same; `stop()` ends them |
+| `telemetry.health_all_ok` never becomes true | `health.is_global_position_ok`; DJI says nothing about calibration |
+| `telemetry.flight_mode` is always unknown | `modes.current_mode` |
+| `param.set_param_*` ends in TIMEOUT | writing is refused on purpose |
+| `action.arm()`, `goto_location()` | not there |

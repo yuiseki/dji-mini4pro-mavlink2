@@ -78,6 +78,12 @@ def test_a_mode_does_what_its_command_does(up):
     assert up.set_mode(c.MAV_STANDARD_MODE_ORBIT) == c.MAV_RESULT_FAILED
 
 
+def test_the_mode_it_is_in_already_is_accepted(up):
+    up.until(lambda: up.aircraft.mode == "GPS_ATTI", 3)
+    time.sleep(0.3)
+    assert up.set_mode(c.MAV_STANDARD_MODE_POSITION_HOLD) == OK
+
+
 def test_a_mode_needs_control_first(rig):
     assert rig.set_mode(c.MAV_STANDARD_MODE_TAKEOFF) == c.MAV_RESULT_TEMPORARILY_REJECTED
     assert not rig.aircraft.motors

@@ -54,6 +54,13 @@ The packets of the second survey, compared afterwards with what the phone had se
 - [examples/fly_velocities.py](../examples/fly_velocities.py), take-off to landing.
 - Automatic tests only: SYSTEM_TIME and UTC. File transfer was also read by pymavlink 2.4.50's MAVFTP. The two metadata files were checked against the schemas in mavlink/mavlink.
 
+## With other software
+
+2026-12-30, on Linux, with the bridge and its made-up aircraft (`--mock --commands`).
+
+- **pymavlink 2.4.50**, `interop/pymavlink_check.py`: 29 checks each with the dialects `common` and `ardupilotmega`. Upload, download in the old and the new form, a mission of three photos to the landing, parameters, file transfer, TIMESYNC, PING, the tlog. Found and changed: DJI's mode numbers were read as ArduCopter's (6 is RTL there), so 100 is added to them. A plan in the old MISSION_ITEM form was ignored without a word; it is refused with a reason now.
+- **MAVSDK 4.8.0**, `interop/mavsdk_check.py`: 74 checks, among them seven of MAVSDK's calls that cannot work with a vehicle that is not PX4 or ArduPilot. Found and changed: SYS_STATUS was missing, from which MAVSDK takes whether the position is good; and the standard mode the aircraft was in already was answered with "not now".
+
 ## What QGC asks and does
 
 - On connecting: AUTOPILOT_VERSION, AVAILABLE_MODES, COMPONENT_METADATA, COMPONENT_INFORMATION, GIMBAL_MANAGER_INFORMATION (of the camera component too), PARAM_REQUEST_LIST, MISSION_REQUEST_LIST.

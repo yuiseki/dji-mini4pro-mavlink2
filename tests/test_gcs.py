@@ -408,3 +408,13 @@ def test_time_is_told_by_the_clock_of_the_telemetry(rig):
     x = rig.get("TIMESYNC")
     assert x.ts1 == 1234
     assert abs(x.tc1 - (time.monotonic_ns() + ahead)) < 30_000_000
+
+
+def test_a_plan_in_the_old_coarse_form_is_refused_with_a_reason():
+    r = Rig(aircraft=MockAircraft())
+    r.gcs.mav.mission_count_send(1, 1, 1)
+    assert r.get("MISSION_REQUEST_INT")
+    r.gcs.mav.mission_item_send(1, 1, 0, 3, c.MAV_CMD_NAV_WAYPOINT, 0, 1, 0, 0, 0, 0, 35.36, 138.73, 10)
+    assert "MISSION_ITEM_INT" in r.get("STATUSTEXT").text + r.get("STATUSTEXT").text
+    assert r.get("MISSION_ACK").type == c.MAV_MISSION_UNSUPPORTED
+    r.station.close()

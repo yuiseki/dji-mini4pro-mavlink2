@@ -8,23 +8,24 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-# FCFlightMode of MSDK 5.20.1 with the numbers it has there. Only those a Mini 4 Pro is known or
+# FCFlightMode of MSDK 5.20.1 with the numbers it has there and 100 more: pymavlink reads the
+# numbers of any multicopter as ArduCopter's, and would call DJI's 6 a return home. Only those a Mini 4 Pro is known or
 # likely to report; the names are what a pilot reads.
 MODES = {
-    "ATTI": (1, "ATTI"),
-    "GPS_BRAKE": (5, "Brake"),
-    "GPS_ATTI": (6, "P-GPS"),
-    "AUTO_TAKE_OFF": (11, "Auto take-off"),
-    "AUTO_LANDING": (12, "Auto landing"),
-    "NAVI_GO": (14, "Waypoints"),
-    "GO_HOME": (15, "Return to home"),
-    "JOYSTICK": (17, "App control"),
-    "GPS_SPORT": (31, "Sport"),
-    "NAVI_GO_NEW": (45, "Waypoints"),
-    "CONFIRM_LANDING": (33, "Confirm landing"),
-    "TRIPOD_GPS": (38, "Tripod"),
-    "MOTOR_START": (41, "Motor start"),
-    "APAS": (43, "APAS"),
+    "ATTI": (101, "ATTI"),
+    "GPS_BRAKE": (105, "Brake"),
+    "GPS_ATTI": (106, "P-GPS"),
+    "AUTO_TAKE_OFF": (111, "Auto take-off"),
+    "AUTO_LANDING": (112, "Auto landing"),
+    "NAVI_GO": (114, "Waypoints"),
+    "GO_HOME": (115, "Return to home"),
+    "JOYSTICK": (117, "App control"),
+    "GPS_SPORT": (131, "Sport"),
+    "NAVI_GO_NEW": (145, "Waypoints"),
+    "CONFIRM_LANDING": (133, "Confirm landing"),
+    "TRIPOD_GPS": (138, "Tripod"),
+    "MOTOR_START": (141, "Motor start"),
+    "APAS": (143, "APAS"),
 }
 UNKNOWN_MODE = 255
 
