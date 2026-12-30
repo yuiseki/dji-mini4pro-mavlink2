@@ -11,7 +11,7 @@
         android:name=".App"
         android:allowBackup="false"
         android:icon="@drawable/icon"
-        android:label="操縦モニター"
+        android:label="Mini 4 Pro Bridge"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
         tools:replace="android:allowBackup">
 

@@ -65,13 +65,13 @@ object Monitor {
             who, detail, tone,
             one(seen.altitude), one(seen.speed), one(seen.distance),
             listOf(
-                Cell("機体の電池", whole(seen.battery), "%", low(seen.battery, 25, 40)),
-                Cell("RC の電池", whole(seen.remoteBattery), "%", low(seen.remoteBattery, 30, 45)),
-                Cell("スマホの電池", whole(seen.phoneBattery), "%", low(seen.phoneBattery, 15, 30)),
-                Cell("GPS", whole(seen.satellites), "個", low(seen.satellites, 8, 12)),
-                Cell("電波", whole(seen.signal), "%", low(seen.signal, 40, 70)),
-                Cell("風", one(seen.wind), "m/s", high(seen.wind, 8.0, 5.0)),
-                Cell("RTH の高さ", whole(seen.homeHeight), "m", if ((seen.homeHeight ?: 0) > HOME_HEIGHT) Tone.WARN else Tone.PLAIN),
+                Cell("AIRCRAFT", whole(seen.battery), "%", low(seen.battery, 25, 40)),
+                Cell("REMOTE", whole(seen.remoteBattery), "%", low(seen.remoteBattery, 30, 45)),
+                Cell("PHONE", whole(seen.phoneBattery), "%", low(seen.phoneBattery, 15, 30)),
+                Cell("GPS", whole(seen.satellites), "", low(seen.satellites, 8, 12)),
+                Cell("SIGNAL", whole(seen.signal), "%", low(seen.signal, 40, 70)),
+                Cell("WIND", one(seen.wind), "m/s", high(seen.wind, 8.0, 5.0)),
+                Cell("RETURN HEIGHT", whole(seen.homeHeight), "m", if ((seen.homeHeight ?: 0) > HOME_HEIGHT) Tone.WARN else Tone.PLAIN),
                 mac(link),
             ),
             warnings(seen).take(3),
@@ -80,38 +80,38 @@ object Monitor {
     }
 
     private fun who(r: Reading, link: LinkStatus): Triple<String, String, Tone> = when {
-        !r.aircraft -> Triple("機体とつながっていません", "機体の電源と、RC とのケーブルを確認", Tone.BAD)
-        link.engaged -> Triple("MacBook が操縦中", "取り戻す: 一時停止ボタンを短く 1 回、またはスティック", Tone.MAC)
-        r.stickMode && r.flying -> Triple("操縦権がアプリに残っています", "一時停止ボタンを短く 1 回。だめならモードスイッチを S、すぐ N", Tone.BAD)
-        r.flying && r.landingWaits -> Triple("着陸が止まって待っています", "下が安全なら、左スティックを下に倒し続ける", Tone.WARN)
-        r.flying && r.mode == "Landing" -> Triple("自動で着陸中", "途中で止まって音が鳴ったら、左スティックを下に倒し続ける", Tone.REMOTE)
-        r.mode == "F-WP" -> Triple("飛行計画を実行中", "止める: 一時停止ボタンを短く 1 回", Tone.MAC)
-        r.flying && r.mode == "TakeOff" -> Triple("自動で離陸中", "止める: 一時停止ボタンを短く 1 回", Tone.REMOTE)
+        !r.aircraft -> Triple("No aircraft", "Check the aircraft's power and the cable to the remote", Tone.BAD)
+        link.engaged -> Triple("COMPUTER is flying", "To take over: press pause once, briefly, or move a stick", Tone.MAC)
+        r.stickMode && r.flying -> Triple("The app still holds the sticks", "Press pause once, briefly. If that fails: mode switch to S, then straight back to N", Tone.BAD)
+        r.flying && r.landingWaits -> Triple("Landing waits for you", "If it is clear below, hold the left stick down", Tone.WARN)
+        r.flying && r.mode == "Landing" -> Triple("Landing by itself", "If it stops and beeps, hold the left stick down", Tone.REMOTE)
+        r.mode == "F-WP" -> Triple("Flying a mission", "To stop: press pause once, briefly", Tone.MAC)
+        r.flying && r.mode == "TakeOff" -> Triple("Taking off by itself", "To stop: press pause once, briefly", Tone.REMOTE)
         r.flying && r.mode?.filter(Char::isLetter)?.startsWith("GoHome", true) == true ->
-            Triple("自動で帰還中 (RTH)", "止める: 一時停止ボタンを短く 1 回", Tone.REMOTE)
-        r.flying -> Triple("あなた (RC) が操縦中", if (link.latched) "着陸: 左スティックを下に倒し続ける" else "手を離すと、その場でホバリング", Tone.REMOTE)
-        r.motors -> Triple("プロペラ回転中", "近づかない", Tone.WARN)
-        else -> Triple("地上で待機", if (link.latched) "MacBook の操縦はロック中" else "飛ばす前に 5 m 以上離れる", Tone.PLAIN)
+            Triple("Returning home by itself", "To stop: press pause once, briefly", Tone.REMOTE)
+        r.flying -> Triple("YOU are flying", if (link.latched) "To land: hold the left stick down" else "Let go of the sticks and it hovers", Tone.REMOTE)
+        r.motors -> Triple("Propellers turning", "Keep away", Tone.WARN)
+        else -> Triple("On the ground", if (link.latched) "The computer is locked out" else "Stand 5 m away before take-off", Tone.PLAIN)
     }
 
     private fun mac(s: LinkStatus) = when {
-        !s.running && !s.client -> Cell("MacBook", "停止中")
-        !s.client -> Cell("MacBook", "接続待ち", tone = Tone.WARN)
-        !s.fly -> Cell("MacBook", "受信のみ")
-        s.latched -> Cell("MacBook", "ロック中", tone = Tone.REMOTE)
-        !s.real -> Cell("MacBook", "模擬のみ")
-        else -> Cell("MacBook", "操縦可", tone = Tone.MAC)
+        !s.running && !s.client -> Cell("COMPUTER", "OFF")
+        !s.client -> Cell("COMPUTER", "WAITING", tone = Tone.WARN)
+        !s.fly -> Cell("COMPUTER", "VIEW ONLY")
+        s.latched -> Cell("COMPUTER", "LOCKED", tone = Tone.REMOTE)
+        !s.real -> Cell("COMPUTER", "SIM ONLY")
+        else -> Cell("COMPUTER", "MAY FLY", tone = Tone.MAC)
     }
 
     private fun warnings(r: Reading): List<String> = listOfNotNull(
-        "RC の電池が残り ${r.remoteBattery}%。着陸して充電".takeIf { (r.remoteBattery ?: 100) < 30 },
-        "機体の電池が残り ${r.battery}%。着陸".takeIf { (r.battery ?: 100) < 25 },
-        "スマホの電池が残り ${r.phoneBattery}%".takeIf { (r.phoneBattery ?: 100) < 15 },
-        "GPS が ${r.satellites} 個。その場に留まれないかもしれません".takeIf { (r.satellites ?: 99) < 8 },
-        "風が ${one(r.wind)} m/s。着陸を検討".takeIf { (r.wind ?: 0.0) >= 8 },
-        "機体の電池が ${one(r.batteryTemperature)} ℃".takeIf { r.batteryTemperature?.let { it > 55 || it < 10 } == true },
-        "ホームポイントが未記録。GPS を待つ".takeIf { r.homeKnown == false },
-        "RTH の高さが ${r.homeHeight} m のまま".takeIf { !r.flying && !r.motors && (r.homeHeight ?: 0) > HOME_HEIGHT },
+        "Remote battery ${r.remoteBattery}%: land and charge".takeIf { (r.remoteBattery ?: 100) < 30 },
+        "Aircraft battery ${r.battery}%: land".takeIf { (r.battery ?: 100) < 25 },
+        "Phone battery ${r.phoneBattery}%".takeIf { (r.phoneBattery ?: 100) < 15 },
+        "Only ${r.satellites} satellites: it may drift".takeIf { (r.satellites ?: 99) < 8 },
+        "Wind ${one(r.wind)} m/s: think of landing".takeIf { (r.wind ?: 0.0) >= 8 },
+        "Aircraft battery at ${one(r.batteryTemperature)} °C".takeIf { r.batteryTemperature?.let { it > 55 || it < 10 } == true },
+        "No home point yet: wait for GPS".takeIf { r.homeKnown == false },
+        "Return height is still ${r.homeHeight} m".takeIf { !r.flying && !r.motors && (r.homeHeight ?: 0) > HOME_HEIGHT },
     )
 
     private fun one(v: Double?) = v?.let { String.format(Locale.US, "%.1f", it).replace("-0.0", "0.0") } ?: "-"

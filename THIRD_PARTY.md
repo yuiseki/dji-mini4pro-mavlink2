@@ -4,7 +4,7 @@
 |---|---|---|
 | MAVLink message definitions, through pymavlink's generator | `src/dji_mini4pro_mavlink2/mavlink_common.py` | MIT (generated code) |
 | Gradle wrapper 8.12 | `android/gradlew`, `android/gradlew.bat`, `android/gradle/wrapper/` | Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0 |
-| the list of libraries that must not be stripped, and the order in which the SDK starts, after DJI's sample code | `android/app/build.gradle`, `App.kt` | MIT, below |
+| the list of libraries that must not be stripped, and the order in which the SDK starts, after DJI's sample code | `android/app/build.gradle`, `App.kt`, `Sdk.kt` | MIT, below |
 
 DJI's sample code (https://github.com/dji-sdk/Mobile-SDK-Android-V5):
 

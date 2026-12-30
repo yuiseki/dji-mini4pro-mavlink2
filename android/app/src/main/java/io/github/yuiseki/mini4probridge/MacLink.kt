@@ -229,7 +229,7 @@ class MacLink private constructor(
                 encoding.set(false)
                 return
             }
-            encoder.execute {
+            later { // a picture may still come while the link stops
                 try {
                     if (wanted == null || !film(small, now)) {
                         val out = ByteArrayOutputStream(64 * 1024)

@@ -2,7 +2,7 @@
 
 Runs on the phone that is plugged into the RC-N2. It sends the live picture and the telemetry to a computer and, when a person allows it, flies what the computer asks for, within limits.
 
-**State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and missions) and its simulator (missions, return) inside DJI's sample app. This app on its own builds and passes its tests, but **has not been run with an aircraft yet**. Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only. The text on its screen is Japanese.
+**State:** the code has flown a Mini 4 Pro (take-off, hover, landing, and missions) and its simulator (missions, return) inside DJI's sample app. This app on its own starts and registers with DJI (Pixel 7, 2026-12-30), but **has not been run with an aircraft yet**. Tried with a Pixel 7, Android 17, MSDK 5.20.1 and RC-N2 only.
 
 ## Build
 
@@ -13,6 +13,8 @@ DJI_APP_KEY=... DJI_APPLICATION_ID=your.id ./build.sh        # prints the path o
 ```
 
 Keep the key out of the repository. It is readable in the APK, so do not hand that around either. The phone needs the internet once, for the registration with DJI.
+
+Android may say that the app is not 16 KB aligned. That is about DJI's libraries, and does not stop it on a phone with 4 KB pages.
 
 ## Start
 

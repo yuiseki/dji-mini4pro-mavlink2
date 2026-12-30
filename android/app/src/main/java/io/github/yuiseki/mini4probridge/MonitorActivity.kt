@@ -131,10 +131,10 @@ class MonitorActivity : Activity() {
     private fun show() {
         val s = if (demo > 0) DEMOS[(demo - 1) % DEMOS.size] else Monitor.of(reading(), LinkService.current?.status ?: LinkStatus())
         banner.background = box(fill(s.tone))
-        who.text = if (demo > 0) "見本: ${s.who}" else s.who
+        who.text = if (demo > 0) "SAMPLE: ${s.who}" else s.who
         detail.text = s.detail
         clock.text = SimpleDateFormat("H:mm:ss", Locale.US).format(Date())
-        time.text = String.format(Locale.US, "飛行 %d:%02d", flightMs / 60_000, flightMs / 1000 % 60)
+        time.text = String.format(Locale.US, "FLIGHT %d:%02d", flightMs / 60_000, flightMs / 1000 % 60)
         altitude.text = s.altitude
         speed.text = s.speed
         distance.text = s.distance
@@ -143,7 +143,7 @@ class MonitorActivity : Activity() {
             cells[i].second.text = if (c.value == "-") "-" else c.value + (if (c.unit.isEmpty()) "" else " " + c.unit)
             cells[i].second.setTextColor(ink(c.tone))
         }
-        warnings.text = s.warnings.joinToString("　／　")
+        warnings.text = s.warnings.joinToString("   /   ")
         warnings.visibility = if (s.warnings.isEmpty()) View.INVISIBLE else View.VISIBLE
         restarts.forEach { it.isEnabled = s.mayRestart; it.alpha = if (s.mayRestart) 1f else .3f }
     }
@@ -151,23 +151,23 @@ class MonitorActivity : Activity() {
     // What the buttons do
 
     private fun start(preset: Preset) {
-        val token = LinkService.token(this) ?: return toast("合言葉がありません。最初の 1 回は MacBook から開始してください")
+        val token = LinkService.token(this) ?: return toast("No token yet: the first start has to come from the computer")
         LinkService.send(this, Intent().putExtra("cmd", "start").putExtra("token", token).putExtra("preset", preset.name).putExtra(MacLink.ON_SCREEN, true))
-        toast(if (preset.real) "MacBook からの操縦を許可しました" else "受信のみで開始しました")
+        toast(if (preset.real) "The computer may fly now" else "Started, view only")
     }
 
     private fun unlock() {
         val s = LinkService.current?.status
         when {
-            s == null -> toast("MacBook との通信が始まっていません")
-            !s.latched -> toast("ロックされていません")
-            else -> { LinkService.send(this, Intent().putExtra("cmd", "unlock")); toast("ロックを解除しました") }
+            s == null -> toast("The link to the computer is not running")
+            !s.latched -> toast("It is not locked")
+            else -> { LinkService.send(this, Intent().putExtra("cmd", "unlock")); toast("Unlocked") }
         }
     }
 
     private fun homeHeight() {
         DjiAircraft.goHomeHeight(Monitor.HOME_HEIGHT)
-        toast("RTH の高さを ${Monitor.HOME_HEIGHT} m に設定。下の表示で確認してください")
+        toast("Return height set to ${Monitor.HOME_HEIGHT} m: check it in the row below")
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
@@ -197,7 +197,7 @@ class MonitorActivity : Activity() {
 
     private fun build(): View {
         who = text(32f, bold = true).apply { setAutoSizeTextTypeUniformWithConfiguration(18, 34, 1, 2); gravity = Gravity.CENTER_VERTICAL }
-        detail = text(16f).apply { setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, 2); gravity = Gravity.CENTER_VERTICAL }
+        detail = text(16f).apply { maxLines = 2; setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, 2); gravity = Gravity.CENTER_VERTICAL }
         banner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(6), dp(16), dp(6))
@@ -218,7 +218,7 @@ class MonitorActivity : Activity() {
             LinearLayout(this).apply { gravity = Gravity.BOTTOM; addView(value); addView(text(16f, DIM).apply { text = " $unit" }) },
         ).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, 0, 0); background = box(PANEL) }
         val small = LinearLayout(this).apply {
-            put(labelled("水平の速さ", speed, "m/s"), 1f); put(labelled("離陸地点から", distance, "m"), 1f, 8)
+            put(labelled("SPEED", speed, "m/s"), 1f); put(labelled("FROM TAKE-OFF", distance, "m"), 1f, 8)
         }
         val batteries = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -231,7 +231,7 @@ class MonitorActivity : Activity() {
                 put(LinearLayout(context).apply { setPadding(dp(10), 0, dp(10), 0); background = box(PANEL); addView(name, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)); put(value, 1f) }, 1f, if (i == 0) 0 else 8)
             }
         }
-        val main = LinearLayout(this).apply { put(labelled("高度", altitude, "m"), 1.55f); put(batteries, 1f, 8) }
+        val main = LinearLayout(this).apply { put(labelled("HEIGHT", altitude, "m"), 1.55f); put(batteries, 1f, 8) }
         val numbers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; put(main, 2f); put(small, 1f, 8) }
         val middle = LinearLayout(this).apply { put(numbers, 1f); put(video(), 1f, 8) }
 
@@ -256,20 +256,21 @@ class MonitorActivity : Activity() {
         val buttons = LinearLayout(this)
         fun button(label: String, restart: Boolean, long: Boolean, act: () -> Unit) {
             val b = text(14f).apply {
-                text = if (long) "$label (長押し)" else label
+                text = if (long) "$label\n(hold)" else label
+                maxLines = 2
                 gravity = Gravity.CENTER
                 background = box(BUTTON)
                 setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, 2)
-                if (long) { setOnLongClickListener { act(); true }; setOnClickListener { toast("長押しすると動きます") } } else setOnClickListener { act() }
+                if (long) { setOnLongClickListener { act(); true }; setOnClickListener { toast("Press and hold") } } else setOnClickListener { act() }
             }
             if (restart) restarts += b
             buttons.put(b, 1f, if (buttons.childCount == 0) 0 else 6)
         }
-        button("受信のみ", restart = true, long = false) { start(Preset.READ) }
-        button("操縦を許可: 庭", restart = true, long = true) { start(Preset.GARDEN) }
-        button("操縦を許可: グラウンド", restart = true, long = true) { start(Preset.FIELD) }
-        button("ロック解除", restart = false, long = true, act = ::unlock)
-        button("RTH を ${Monitor.HOME_HEIGHT} m に", restart = true, long = true, act = ::homeHeight)
+        button("View only", restart = true, long = false) { start(Preset.READ) }
+        button("Allow flying: garden", restart = true, long = true) { start(Preset.GARDEN) }
+        button("Allow flying: field", restart = true, long = true) { start(Preset.FIELD) }
+        button("Unlock", restart = false, long = true, act = ::unlock)
+        button("Return height ${Monitor.HOME_HEIGHT} m", restart = true, long = true, act = ::homeHeight)
 
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
