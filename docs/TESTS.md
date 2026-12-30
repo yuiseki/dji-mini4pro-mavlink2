@@ -1,0 +1,54 @@
+# Tests and findings
+
+What stands behind [MAVLINK_COMPATIBILITY.md](../MAVLINK_COMPATIBILITY.md). QGroundControl (QGC) is v5.1.5 where nothing else is said, its behaviour also from its source at fedb156b4 (2026-12-01). MSDK 5.20.1.
+
+## Real flights, 2026-12-30
+
+The app's code ran inside DJI's sample app, and another program stood between the phone and the bridge.
+
+A plan of 9 items (3 photos) was stopped after its first photo by a stick on the remote. A DroneTM plan of 58 items (28 points, 27 photos, 24 m high), moved as a whole by about 10 m, flew twice to the landing after the return, with 27 new files each time: once sent and started by a program through the bridge, once by QGC v5.1.5's own Upload and MAVLink Actions. In the tlog of the second all 58 items are there, the points within 0.01 m of the plan file, and MISSION_START was answered IN_PROGRESS and then ACCEPTED. MISSION_START was refused before the first flight because the camera was in video mode; SET_CAMERA_MODE to photo was accepted and used. Pause and resume by command: not in a real flight.
+
+The packets of the second survey, compared afterwards with what the phone had sent: 1,300 positions, none more than 7 mm away; heights and speeds equal; on the ground, take-off, in the air, landing, on the ground in this order; 27 CAMERA_IMAGE_CAPTURED for 27 photos.
+
+## In the aircraft's own simulator
+
+- 2026-12-27: take-off, return above the take-off place, stop during return and during landing, landing. Return from 22 m away at 20 m, return height 60 m: it did not climb, but flew back at 20 m.
+- 2026-12-28: a plan of 9 items (4 points, 3 photos) went from pymavlink through the bridge to a real Mini 4 Pro (MSDK 5.20.1) and flew in the aircraft's own simulator: upload, start, take-off, pause for 4 s, resume, the last point, and the change to return. The aircraft released the shutter three times and the card lost the space of three photos. The pause came while a photo was being saved; it was finished and not taken twice. The files on the card say gimbal -80.00, speed 0 and a place within 0.1 m of the plan for all three, also for the last one, after which the return began 0.7 s later; its picture is not tilted against the one before. The aircraft adds the number of the point to the file name (`_D_3.JPG`). The landing after the return was not part of the test. In a second run a person moved a stick of the remote during the mission: the phone paused it within 0.1 s, the aircraft hovered, and going on was refused until the phone is unlocked. The camera was at -90 when the shutter opened, and the phone's check for real flights let this plan pass.
+- 2026-12-30: this app and this bridge, nothing in between: upload, start refused without a home point, start, one photo, stopped by the pause button, going on refused until unlocked, going on, stopped by a stick.
+
+## On a table
+
+- 2026-12-27: two photos, change to video and back, recording, tilt to -45, -90 and 0. Each photo showed as one change of `IsShootingPhoto` and one new file. Attitude: nose up, right side down and clockwise are positive, as MAVLink defines.
+- 2026-12-30: live picture and attitude in QGC with the aircraft in the hand.
+
+## With made-up aircraft
+
+- QGC: discovery, telemetry, the custom actions, the camera panel, the gimbal menu, Plan View. Compared with how ArduCopter 4.7.3 in simulation answers the same requests.
+- DroneTM's plan (36 items) uploaded, started and followed to the landing in QGC. Its 16 photos are within 1.7 m and 0.02 m in height of those ArduCopter took in simulation from the same plan.
+- A survey made in QGC (4 photos).
+- [examples/fly_plan.py](../examples/fly_plan.py) with this bridge (27 photos), and its code with ArduCopter.
+
+## What QGC asks and does
+
+- On connecting: AUTOPILOT_VERSION, AVAILABLE_MODES, COMPONENT_METADATA, COMPONENT_INFORMATION, GIMBAL_MANAGER_INFORMATION (of the camera component too), PARAM_REQUEST_LIST, MISSION_REQUEST_LIST.
+- It gives up on a command after 1.2 s without a word, and sends a flight command only once.
+- It covers its buttons with a dialog for FAILED. So a command replaced by the same operator's next one ends as CANCELLED, which MAVLink has for COMMAND_CANCEL. A second ground station gets TEMPORARILY_REJECTED; NOT_IN_CONTROL would say it better but is still work in progress in MAVLink.
+- It looks for a camera only when a camera component has a heartbeat.
+
+## Live picture in QGC v5.1.5 on macOS
+
+Seen on 2026-12-30 with a moving test picture from the phone's own encoder over Wi-Fi: clean with "Low Latency Mode" on. Before this bridge spaced the pictures out, and with that mode off, moving things left a trail. The cause was rebuilt with the same GStreamer elements: QGC keeps two coded pictures before its decoder and drops the older ones, 167 of 480 with bursts like those measured on the Wi-Fi, none with the mode on and 10 ms or more between two pictures. With the mode off spacing alone did not help.
+
+A QGC that had been open for four hours, through a move and a change of screens, redrew its whole window only when it was touched. Opened anew it was fine.
+
+## What DJI's mission files need
+
+DroneTM's own KMZ was refused by the aircraft at upload (GENERATE_MISSION_FILE_FAILED). What is missing is `wpmz/template.kml`: on 2026-12-28 the same waylines.wpml (byte for byte) was refused without one and accepted with a small one that holds only the missionConfig. Adding `executeRCLostAction`, unique group numbers, another `finishAction` or leaving out `gimbalEvenlyRotate` did not help by themselves. Accepted at upload only; what the aircraft does with the rest of that file was not tried.
+
+The aircraft took files of 201 and 500 points at upload (2026-12-28, not flown); more was not tried. Whether a Mini 4 Pro takes photos by distance in passing is not known.
+
+## What a DroneTM plan is made of
+
+DroneTM (dev, b13e14ca) writes a QGroundControl plan with six commands only. That is the least a mission upload has to take. A plan with 16 photos has 36 items: NAV_TAKEOFF (frame 3, relative height), DO_MOUNT_CONTROL (pitch -80), DO_CHANGE_SPEED (ground speed), then NAV_WAYPOINT (hold 0, radius 2 m, heading NaN) and DO_DIGICAM_CONTROL (one photo) 16 times, and NAV_RETURN_TO_LAUNCH.
+
+DroneTM's ArduPilot simulation (contrib/ardupilot-sitl, ArduCopter 4.7.3) flew it: every item run, 16 photos, highest point 55.9 m. That is the reference for the order of events and for the protocol: MISSION_COUNT, one request per item, one MISSION_ACK, then MISSION_CURRENT and MISSION_ITEM_REACHED.

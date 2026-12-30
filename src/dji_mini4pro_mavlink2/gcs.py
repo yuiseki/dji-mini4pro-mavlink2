@@ -10,6 +10,7 @@ import socket
 import struct
 import threading
 import time
+from collections import deque
 
 from . import mavlink_common as m
 from . import messages
@@ -53,6 +54,7 @@ class Station:
         self.due = dict.fromkeys(self.streams, 0.0)
         self.state: State | None = None
         self.state_at = -math.inf
+        self.clocks: deque[int] = deque(maxlen=200)  # how far the phone's clock is ahead of ours, seen with each state
         self.heard_gcs = -math.inf
         self.text_id = 0
         self.waiting = 0.0  # when it was last said that the landing waits
@@ -64,6 +66,8 @@ class Station:
     def update(self, state: State | None):
         with self.lock:
             self.state, self.state_at = state, time.monotonic()
+            if state:
+                self.clocks.append(state.phone_ns - time.monotonic_ns())
 
     def current(self) -> State | None:
         with self.lock:
@@ -188,7 +192,8 @@ class Station:
         elif kind in ("MISSION_COUNT", "MISSION_CLEAR_ALL", "MISSION_WRITE_PARTIAL_LIST"):
             self.send(m.MAVLink_mission_ack_message(sysid, compid, m.MAV_MISSION_UNSUPPORTED, q.mission_type))
         elif kind == "TIMESYNC" and q.tc1 == 0:
-            self.send(m.MAVLink_timesync_message(time.monotonic_ns(), q.ts1, sysid, compid))
+            # By the clock of time_boot_ms, which is the phone's. The state that came quickest tells it best.
+            self.send(m.MAVLink_timesync_message(time.monotonic_ns() + max(self.clocks), q.ts1, sysid, compid))
         elif kind == "PING" and q.target_system == 0:
             self.send(m.MAVLink_ping_message(q.time_usec, q.seq, sysid, compid))
         elif kind in ("SET_MODE", "MANUAL_CONTROL", "SET_POSITION_TARGET_LOCAL_NED", "SET_POSITION_TARGET_GLOBAL_INT", "SET_ATTITUDE_TARGET"):

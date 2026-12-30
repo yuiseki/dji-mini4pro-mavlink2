@@ -395,3 +395,16 @@ def test_no_flood_of_nonsense_moves_an_aircraft_nobody_took(flyer):
     assert flyer.get("HEARTBEAT")
     assert set(asked) <= {"photo", "record", "stop_record", "photo_mode", "video_mode", "gimbal"}
     assert not flyer.aircraft.motors
+
+
+def test_time_is_told_by_the_clock_of_the_telemetry(rig):
+    ahead, station = 7_000_000_000_000, rig.station  # the phone's clock is not ours
+    rig.feeding = False
+    time.sleep(0.1)
+    station.clocks.clear()
+    for late_ms in (40, 5, 90):  # the network is never quite as quick
+        station.update(read(Mock().telemetry(30), time.monotonic_ns() + ahead - late_ms * 1_000_000))
+    rig.gcs.mav.timesync_send(0, 1234)
+    x = rig.get("TIMESYNC")
+    assert x.ts1 == 1234
+    assert abs(x.tc1 - (time.monotonic_ns() + ahead)) < 30_000_000
