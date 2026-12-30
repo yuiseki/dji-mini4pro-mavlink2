@@ -231,3 +231,15 @@ Works: telemetry (`status`), `param show`, `ftp list`, `wp load` and `wp list`, 
 - Port 5600 has one listener at a time: the manager or QGroundControl on the same computer, not both.
 - Both speak MAVLink, so something has to join them: MAVLink Server with `udpserver:127.0.0.1:14550 tcpserver:127.0.0.1:5777`, and the manager with `--mavlink=tcpout:127.0.0.1:5777`.
 - Its web page, too, is open to the whole network unless started with `--rest-server 127.0.0.1:6020`.
+
+### MAVROS 2.18.0 (ROS 2 Jazzy)
+
+Start `mavros_node` with `fcu_url:=udp://127.0.0.1:14550@`; the launch files for PX4 and ArduPilot are not for this vehicle. Works: `state`, `global_position`, `imu/data` (the attitude only), `battery`, `home_position`, `extended_state`, `mission/push`, `pull`, `clear` and `reached`, `cmd/takeoff` with zeros everywhere, `cmd/land`, and `setpoint_velocity/cmd_vel`.
+
+| | |
+|---|---|
+| control has to be taken first | `cmd/command` with command 92 and `param1: 1` |
+| take-off and landing answer `success: False, result: 5` | 5 is "under way", and MAVROS does not wait for more. See the end in `extended_state` |
+| starting a mission | `cmd/command` with command 300. A heading of NaN in each waypoint |
+| `set_mode`, `cmd/arming` | refused. MAVROS knows the modes of PX4 and ArduPilot only; `state.mode` says `CMODE(106)` |
+| `cmd_vel` | east and north, as ROS has it. At 5 Hz or more, and the limits of [Offboard Control](#offboard-control) hold |

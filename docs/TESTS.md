@@ -63,6 +63,7 @@ The packets of the second survey, compared afterwards with what the phone had se
 - **MAVProxy 1.8.75**, `interop/mavproxy_check.py`: 20 steps typed into its prompt: telemetry, parameters, files, a mission with two photos to the landing, take-off, a push by velocity, return as a standard mode. Found and changed: answers of the file transfer carried session 0 instead of the number that was asked with, and MAVProxy dropped them.
 - **MAVLink Server 0.11.1**, `interop/mavlink_server_check.py`: 12 checks over REST and WebSocket, from the list of vehicles to a mission with a photo and its landing.
 - **MAVLink Camera Manager t3.26.4**, `interop/camera_manager_check.py`: 9 checks, with a test picture of 1280 x 720 sent by the bridge's own RTP sender, and MAVLink Server between the three. The manager found out the format, decoded a picture without faults, and showed its camera (component 106) next to the bridge's (100). Not tried: its WebRTC and RTSP outputs, and the aircraft's picture.
+- **MAVROS 2.18.0 on ROS 2 Jazzy**, `interop/mavros_check.py`: 21 checks from a ROS 2 node: state, position, attitude, battery, home; take-off, 5 s of `cmd_vel` to the east (8.7 m east, 0.0 m north, with a made-up aircraft at four times the speed), landing; a mission pushed, pulled, flown and cleared.
 
 ## What QGC asks and does
 
