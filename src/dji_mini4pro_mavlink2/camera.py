@@ -262,11 +262,11 @@ def quaternion(roll: float, pitch: float, yaw: float) -> list[float]:
     return [a * c * e + b * d * f, b * c * e - a * d * f, a * d * e + b * c * f, a * c * f - b * d * e]
 
 
-def image_captured(s: State, amsl, index: int):
+def image_captured(s: State, amsl, index: int, utc_us: int = 0):
     """Where and which way, when the shutter began. None without a place: MAVLink has no "unknown" for it."""
     if None in (s.latitude, s.height, amsl):
         return None
     known = None not in (s.gimbal_roll, s.gimbal_pitch, s.gimbal_yaw, s.yaw)
     return m.MAVLink_camera_image_captured_message(
-        boot_ms(s), 0, 0, round(s.latitude * 1e7), round(s.longitude * 1e7), round((amsl + s.height) * 1000), round(s.height * 1000),
+        boot_ms(s), utc_us, 0, round(s.latitude * 1e7), round(s.longitude * 1e7), round((amsl + s.height) * 1000), round(s.height * 1000),
         quaternion(s.gimbal_roll, s.gimbal_pitch, s.yaw + s.gimbal_yaw) if known else [NAN] * 4, index, 1, b"")

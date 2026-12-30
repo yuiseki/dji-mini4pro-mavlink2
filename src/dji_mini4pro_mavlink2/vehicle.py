@@ -32,6 +32,7 @@ TAKING_OFF = {"AUTO_TAKE_OFF", "MOTOR_START"}
 LANDING = {"AUTO_LANDING", "CONFIRM_LANDING"}
 RETURNING = {"GO_HOME"}
 MISSION = {"NAVI_GO", "NAVI_GO_NEW"}
+STICKS = {"JOYSTICK"}  # a program steers
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class State:
     flying: bool | None = None
     mode: str | None = None
     app_has_control: bool | None = None
+    engaged: bool | None = None  # the app has the sticks and takes velocities
     landing_waits: bool | None = None  # just above the ground, for a person to confirm
     simulator: bool | None = None
     real: bool | None = None  # the app takes commands: True for real flights, False for the simulator only
@@ -126,6 +128,7 @@ def read(t: dict, phone_ns: int) -> State | None:
         flying=t.get("IsFlying"),
         mode=t.get("FCFlightMode"),
         app_has_control=t.get("VirtualStickEnabled"),
+        engaged=t.get("engaged"),
         landing_waits=t.get("IsLandingConfirmationNeeded"),
         simulator=t.get("IsSimulatorStarted"),
         real=t.get("real"),

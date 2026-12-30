@@ -26,8 +26,8 @@ def bridge():
     p.wait()
 
 
-def run(port, path, *more, says="", timeout=60):
-    return subprocess.run([sys.executable, ROOT / "examples" / "fly_plan.py", path, "--connect", f"udpin:127.0.0.1:{port}", *more],
+def run(port, *more, says="", timeout=60, program="fly_plan.py"):
+    return subprocess.run([sys.executable, ROOT / "examples" / program, "--connect", f"udpin:127.0.0.1:{port}", *more],
                           input=says, capture_output=True, text=True, timeout=timeout, env={**os.environ, "MAVLINK20": "1"})
 
 
@@ -61,3 +61,11 @@ def test_a_refused_plan_is_said_with_its_reason(bridge, file):
     file.write_text(json.dumps(p))
     r = run(bridge, file)
     assert r.returncode and "refuses" in r.stderr and "vehicle:" in r.stdout
+
+
+def test_flies_a_square_by_velocities(bridge):
+    r = run(bridge, says="fly\n", program="fly_velocities.py")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "ignored" not in r.stdout and r.stdout.index("left") < r.stdout.index("landed")
+    r = run(bridge, says="\n", program="fly_velocities.py")
+    assert r.returncode and "Not started" in r.stderr

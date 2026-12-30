@@ -6,9 +6,24 @@ Shows a DJI Mini 4 Pro as a MAVLink 2 vehicle, so that an unmodified QGroundCont
 
 In real time, with cuts between the scenes. The aircraft's registration mark is blurred. [Smoother, without sound (MP4)](docs/demo.mp4)
 
+| [MAVLink microservice](https://mavlink.io/en/services/) | | what works |
+|---|---|---|
+| Heartbeat, Telemetry | ✅ | attitude, position, speed, GPS, battery, home, flight state |
+| Command | ✅ | take off, land, return, stop, go on |
+| Mission | ✅ | upload, fly, follow: plans of QGroundControl and DroneTM |
+| Camera v2 | ✅ | photo, video, live picture |
+| Gimbal v2 | ✅ | tilt |
+| Standard Modes | ✅ | hold, return, mission, land, take-off |
+| Time Synchronization | ✅ | one clock for telemetry, UTC for photos |
+| Offboard Control | 🟡 | velocities and yaw rate, not positions |
+| Parameter, Component Metadata | 🟡 | two values to read, with their meaning |
+| File Transfer | 🟡 | those descriptions, not the photos |
+
+✅ usable, 🟡 in part. Not all of it has been in a real flight: how far each was tested, and its limits, is in [MAVLINK_COMPATIBILITY.md](MAVLINK_COMPATIBILITY.md).
+
 An independent project. It is not made, approved or supported by DJI, MAVLink, Dronecode or QGroundControl; their names only say what it works with.
 
-**Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record, tilt the camera, and upload and fly a mission. Settings are always refused.
+**Telemetry only, unless started with `--commands`.** With it the ground station can take off, land, return home and stop, take photos, record, tilt the camera, upload and fly a mission, and a program can steer by velocities. Settings are always refused.
 
 **Missions have flown on a real Mini 4 Pro, on one day at one place.** What that covers, and what it does not: [Real flights](#real-flights).
 
@@ -23,7 +38,7 @@ In a usual MAVLink set-up a telemetry radio is plugged into the ground station, 
 |---|---|---|
 | [android/](android/README.md) | the phone on the remote controller | reads and commands the aircraft through DJI's Mobile SDK. The limits, and the takeover by the remote, are here |
 | `src/` | the computer | this bridge |
-| [examples/](examples/fly_plan.py) | the computer | a small ground station with pymavlink: uploads a plan, starts it, follows it to the landing |
+| [examples/](examples/) | the computer | small ground stations with pymavlink: one flies a plan, one flies by velocities |
 
 **You fly at your own risk.** Keep the remote controller in your hands, know its pause button, try everything in the aircraft's simulator first, and follow the law of the place. DJI's own app does not run at the same time.
 
@@ -74,6 +89,8 @@ A mission flies outside the phone's limits on speed, height and distance. Outsid
 uv run python examples/fly_plan.py survey.plan --start
 ```
 
+[examples/fly_velocities.py](examples/fly_velocities.py) takes off, flies a small square by velocities (offboard control) and lands. **So far only the made-up aircraft has flown this**; try it in the aircraft's simulator first. The rules are in [MAVLINK_COMPATIBILITY.md](MAVLINK_COMPATIBILITY.md#offboard-control).
+
 ### Camera, gimbal and live picture
 
 With `--commands` QGroundControl's own camera panel takes photos, changes between photo and video and records, and its gimbal menu tilts the camera. This needs no "Take control".
@@ -100,6 +117,7 @@ Not covered by these flights:
 
 - **The app and the bridge as they are here.** What flew had the same link, limits and mission code, but the app ran inside DJI's sample app, and another program stood between the phone and the bridge. That program is gone: the bridge now speaks to the phone itself. The app and the bridge as they are here have flown a mission in the aircraft's simulator, stopped by the pause button and by a stick. The aircraft's live picture and attitude were seen in QGroundControl v5.1.5 with the aircraft in the hand.
 - "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
+- Velocities through the bridge (offboard control), and choosing a standard mode. Tried with a made-up aircraft only.
 - Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
 - Wind, longer distances, other phones, other aircraft.
 
@@ -115,6 +133,8 @@ Not covered by these flights:
 | `control.py` | who may command, when, and how it ended |
 | `plan.py` | mission items to checks to KMZ |
 | `mission.py` | the mission protocol and progress |
+| `offboard.py` | velocities from a program |
+| `files.py` | file transfer and the descriptions read with it |
 | `camera.py` | the camera, the gimbal and the announced video stream |
 | `sources.py` | the connection to the phone, and made-up aircraft |
 | `video.py` | H.264 to RTP |

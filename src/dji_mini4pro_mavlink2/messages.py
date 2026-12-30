@@ -22,6 +22,16 @@ def cdeg(rad: float) -> int:
     return round(math.degrees(rad) % 360 * 100) % 36000
 
 
+# DJI's modes that mean what MAVLink's standard ones do.
+STANDARD = {
+    "GPS_ATTI": m.MAV_STANDARD_MODE_POSITION_HOLD, "GO_HOME": m.MAV_STANDARD_MODE_SAFE_RECOVERY, "NAVI_GO": m.MAV_STANDARD_MODE_MISSION,
+    "AUTO_LANDING": m.MAV_STANDARD_MODE_LAND, "AUTO_TAKE_OFF": m.MAV_STANDARD_MODE_TAKEOFF,
+}
+# Those that go on another way under the same name.
+STANDARD_TOO = {"NAVI_GO_NEW": m.MAV_STANDARD_MODE_MISSION, "CONFIRM_LANDING": m.MAV_STANDARD_MODE_LAND}
+MANUAL = {"ATTI", "GPS_BRAKE", "GPS_ATTI", "GPS_SPORT", "TRIPOD_GPS", "APAS"}
+
+
 def mode_number(s: State) -> int:
     return MODES.get(s.mode, (UNKNOWN_MODE,))[0]
 
@@ -103,7 +113,7 @@ def home(s: State, amsl):
 
 
 def current_mode(s: State, amsl):
-    return m.MAVLink_current_mode_message(m.MAV_STANDARD_MODE_NON_STANDARD, mode_number(s), 0)
+    return m.MAVLink_current_mode_message({**STANDARD, **STANDARD_TOO}.get(s.mode, m.MAV_STANDARD_MODE_NON_STANDARD), mode_number(s), 0)
 
 
 # What is streamed, and how often by default (Hz). The phone sends the state about 18 times a second.
@@ -121,17 +131,18 @@ STREAMS = {
 MAX_HZ = 20
 
 
-def autopilot_version(missions=False):
-    """Claims MAVLink 2 and, when they are taken, missions. No parameter writes."""
-    return m.MAVLink_autopilot_version_message(m.MAV_PROTOCOL_CAPABILITY_MAVLINK2 | m.MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST | (m.MAV_PROTOCOL_CAPABILITY_MISSION_INT if missions else 0),
+def autopilot_version(commands=False):
+    """Claims MAVLink 2, files to read and, when commands are taken, missions and velocities. No parameter writes."""
+    return m.MAVLink_autopilot_version_message(m.MAV_PROTOCOL_CAPABILITY_MAVLINK2 | m.MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST | m.MAV_PROTOCOL_CAPABILITY_FTP | (m.MAV_PROTOCOL_CAPABILITY_MISSION_INT | m.MAV_PROTOCOL_CAPABILITY_SET_POSITION_TARGET_LOCAL_NED if commands else 0),
                                                0, 0, 0, 0, [0] * 8, [0] * 8, [0] * 8, 0, 0, 0)
 
 
-def available_mode(index: int):
-    """1 to len(MODES). None of them can be chosen from the ground station."""
-    number_, name = list(MODES.values())[index - 1]
-    return m.MAVLink_available_modes_message(len(MODES), index, m.MAV_STANDARD_MODE_NON_STANDARD, number_,
-                                             m.MAV_MODE_PROPERTY_NOT_USER_SELECTABLE, name.encode())
+def available_mode(index: int, commands=False):
+    """1 to len(MODES). With commands the standard ones can be chosen, with DO_SET_STANDARD_MODE."""
+    key, (number_, name) = list(MODES.items())[index - 1]
+    standard = STANDARD.get(key, m.MAV_STANDARD_MODE_NON_STANDARD)
+    does = (0 if key in MANUAL else m.MAV_MODE_PROPERTY_AUTO_MODE) | (0 if standard and commands else m.MAV_MODE_PROPERTY_NOT_USER_SELECTABLE)
+    return m.MAVLink_available_modes_message(len(MODES), index, standard, number_, does, name.encode())
 
 
 def parameters(s: State) -> list[tuple[str, float]]:

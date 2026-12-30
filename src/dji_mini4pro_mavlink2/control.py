@@ -15,14 +15,14 @@ from dataclasses import dataclass
 
 from . import mavlink_common as m
 from .plan import kmz
-from .vehicle import LANDING, MISSION, RETURNING, TAKING_OFF, State
+from .vehicle import LANDING, MISSION, RETURNING, STICKS, TAKING_OFF, State
 
 START = m.MAV_CMD_MISSION_START
 ALLOW, TAKEOFF, LAND, HOME, PAUSE, ARM = (
     m.MAV_CMD_NAV_GUIDED_ENABLE, m.MAV_CMD_NAV_TAKEOFF, m.MAV_CMD_NAV_LAND, m.MAV_CMD_NAV_RETURN_TO_LAUNCH, m.MAV_CMD_DO_PAUSE_CONTINUE,
     m.MAV_CMD_COMPONENT_ARM_DISARM)
 COMMANDS = {ALLOW, TAKEOFF, LAND, HOME, PAUSE, ARM, START}
-BUSY = TAKING_OFF | LANDING | RETURNING | MISSION
+BUSY = TAKING_OFF | LANDING | RETURNING | MISSION | STICKS
 ACTION = {TAKEOFF: "takeoff", LAND: "land", HOME: "home", PAUSE: "cancel"}
 NAME = {TAKEOFF: "Take-off", LAND: "Landing", HOME: "Return", PAUSE: "Stop", START: "Mission"}
 # The modes in which each is under way.
@@ -57,7 +57,7 @@ class Pending:
 
 class Control:
     def __init__(self, seat, ack, say, clock=time.monotonic, mission=None):
-        """seat: open() -> error or None, action(name, value=0) -> number, answers {number: error or None}, alive, close().
+        """seat: open() -> error or None, action(name, value=0) -> number, velocity(forward, right, up, yaw rate), answers {number: error or None}, alive, close().
         say(text, bad)."""
         self.seat, self.ack, self.say, self.clock, self.mission = seat, ack, say, clock, mission
         self.owner: tuple[int, int] | None = None
@@ -92,7 +92,7 @@ class Control:
             else:
                 action, next_ = ACTION[command], None
                 if command == PAUSE:
-                    action = "mission_resume" if p[0] == 1 else "mission_pause" if state.mode in MISSION else "mission_stop" if before == START else "cancel"
+                    action = "mission_resume" if p[0] == 1 else "mission_pause" if state.mode in MISSION else "mission_stop" if before == START else "release" if state.mode in STICKS else "cancel"
                 seq = self.seat.action(action)
             self.pending = Pending(command, by, seq, now, now, next=next_, goal=MISSION if command == PAUSE and p[0] == 1 else None)
         self.ack(command, result, by)

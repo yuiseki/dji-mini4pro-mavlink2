@@ -104,6 +104,10 @@ class Phone:
         """Something for the phone to hand to the aircraft. Its answer comes when the aircraft has it."""
         return self._ask(lambda n: struct.pack(">ciIB", b"K", n, len(data), len(name)) + name.encode() + data)
 
+    def velocity(self, forward: float, right: float, up: float, yaw_rate: float):
+        """m/s and degrees/s, seen from the aircraft. Answered only when it is refused."""
+        self._ask(lambda n: struct.pack(">cidddd", b"V", n, forward, right, up, yaw_rate))
+
     def _ask(self, message) -> int:
         self.seq += 1
         try:
@@ -170,6 +174,7 @@ class MockAircraft(Mock):
         self.seq, self.answers = 0, {}
         self.video, self.shutter, self.recorded, self.tilt, self.target = False, 0.0, None, 0.0, 0.0
         self.points, self.todo, self.point, self.state, self.go_home, self.photos = [], [], 0, "READY", False, []
+        self.yaw, self.wish, self.wish_age = 0.0, (0.0,) * 4, math.inf
 
     def open(self):
         self.alive, self.seq, self.answers = True, 0, {}
@@ -215,12 +220,30 @@ class MockAircraft(Mock):
                 self.recorded = 0.0 if name == "record" else None
             elif name == "gimbal":
                 self.target = value
+            elif name == "engage" and self.mode == "GPS_ATTI" and self.up > 0:
+                self.mode, self.wish_age = "JOYSTICK", 0.0
+            elif name == "release":  # never refused
+                self.mode = "GPS_ATTI" if self.mode == "JOYSTICK" else self.mode
             elif name == "cancel" and self.mode != "GPS_ATTI":
                 self.mode = "GPS_ATTI"
             else:
                 error = "not now"
             self.answers[self.seq] = error
             return self.seq
+
+    def velocity(self, *v):
+        with self.lock:
+            self.wish, self.wish_age = v, 0.0
+
+    def _steered(self, dt):
+        """As Pilot.kt: hovers after 0.4 s without a word, gives up after 3 s."""
+        self.wish_age += dt
+        if self.wish_age > 3:
+            self.mode = "GPS_ATTI"
+        forward, right, up, rate = self.wish if self.wish_age <= 0.4 else (0.0,) * 4
+        a = math.radians(self.yaw)
+        self.vn, self.ve = forward * math.cos(a) - right * math.sin(a), forward * math.sin(a) + right * math.cos(a)
+        self.north, self.east, self.up, self.yaw = self.north + self.vn * dt, self.east + self.ve * dt, max(0.1, self.up + up * dt), self.yaw + rate * dt
 
     def _shoot(self):
         self.shutter = self.PHOTO_S
@@ -267,6 +290,8 @@ class MockAircraft(Mock):
                 elif self._toward(*self.points[self.point + 1][:3], self.points[self.point][3], dt):
                     self.point += 1
                     self.todo = list(self.points[self.point][4])
+            elif self.mode == "JOYSTICK":
+                self._steered(dt)
             elif self.mode == "GO_HOME":
                 if self._toward(0, 0, max(self.up, 10), 8, dt):
                     self.mode = "AUTO_LANDING"
@@ -282,5 +307,6 @@ class MockAircraft(Mock):
         return {**super().telemetry(0), "AreMotorsOn": self.motors, "IsFlying": self.up > 0, "FCFlightMode": self.mode, "Altitude": self.up,
                 "CameraWorkMode": "RECORD_VIDEO" if self.video else "SHOOT_PHOTO", "IsShootingPhoto": self.shutter > 0,
                 "IsRecording": self.recorded is not None, "RecordingTime": int(self.recorded or 0), "GimbalAttitude": {"pitch": self.tilt, "roll": 0.0, "yaw": 0.0},
+                "AircraftAttitude": {"pitch": 0.0, "roll": 0.0, "yaw": (self.yaw + 180) % 360 - 180}, "engaged": self.mode == "JOYSTICK",
                 "MissionState": self.state, "MissionWaypoint": self.point,
                 "AircraftLocation3D": at, "AircraftVelocity": {"x": self.vn, "y": self.ve, "z": climb}, "real": True}

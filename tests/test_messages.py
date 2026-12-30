@@ -90,7 +90,7 @@ def test_only_a_mini_4_pro_is_a_vehicle():
     assert read({}, 0) is None
 
 
-def test_every_mode_has_its_own_number_and_none_can_be_chosen():
+def test_every_mode_has_its_own_number_and_none_can_be_chosen_without_commands():
     seen = [wire(messages.available_mode(i)) for i in range(1, len(MODES) + 1)]
     assert len({x.custom_mode for x in seen}) == len(MODES)
     assert all(x.properties & m.MAV_MODE_PROPERTY_NOT_USER_SELECTABLE for x in seen)
@@ -98,8 +98,9 @@ def test_every_mode_has_its_own_number_and_none_can_be_chosen():
 
 def test_version_claims_nothing_it_cannot_do():
     c = messages.autopilot_version().capabilities
-    for name in ("MISSION_INT", "MISSION_FLOAT", "COMMAND_INT", "MISSION_FENCE", "MISSION_RALLY", "SET_POSITION_TARGET_LOCAL_NED", "FTP"):
+    for name in ("MISSION_INT", "MISSION_FLOAT", "COMMAND_INT", "MISSION_FENCE", "MISSION_RALLY", "SET_POSITION_TARGET_LOCAL_NED"):
         assert not c & getattr(m, "MAV_PROTOCOL_CAPABILITY_" + name)
+    assert messages.autopilot_version(commands=True).capabilities & m.MAV_PROTOCOL_CAPABILITY_SET_POSITION_TARGET_LOCAL_NED
 
 
 def test_everything_can_be_encoded_from_almost_nothing():

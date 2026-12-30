@@ -27,6 +27,7 @@ The packets of the second survey, compared afterwards with what the phone had se
 - DroneTM's plan (36 items) uploaded, started and followed to the landing in QGC. Its 16 photos are within 1.7 m and 0.02 m in height of those ArduCopter took in simulation from the same plan.
 - A survey made in QGC (4 photos).
 - [examples/fly_plan.py](../examples/fly_plan.py) with this bridge (27 photos), and its code with ArduCopter.
+- Automatic tests only: standard modes, SYSTEM_TIME and UTC, velocities ([examples/fly_velocities.py](../examples/fly_velocities.py)), file transfer (read by pymavlink 2.4.50's MAVFTP). The two metadata files were checked against the schemas in mavlink/mavlink.
 
 ## What QGC asks and does
 

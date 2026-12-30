@@ -12,14 +12,14 @@ What this bridge makes of a DJI Mini 4 Pro, service by service of the [MAVLink m
 | [Mission](#mission) | ✅ | upload, download, start, progress; plans of DroneTM and QGroundControl's Survey | fences, rally points, starting in the middle | real flight |
 | [Camera v2](#camera-v2) | ✅ | photo, video, mode, card, a message for each photo, live picture | zoom, focus, series by time | photo messages, mode: real flight. The rest: aircraft on a table |
 | [Gimbal v2](#gimbal-v2) | ✅ | tilt from -90 to 20 degrees | yaw and roll (no such axis), rates, pointing at a place | aircraft on a table |
-| [Standard Modes](#standard-modes) | 🟡 | DJI's modes are listed and told by name | none is mapped to a standard mode, none can be chosen | QGroundControl |
-| [Time Synchronization](#time-synchronization) | 🟡 | TIMESYNC is answered by the clock of the telemetry | no UTC for photos, no time for the video | automatic test |
+| [Standard Modes](#standard-modes) | ✅ | hold, return, mission, land and take-off are told as standard modes, and can be chosen with DO_SET_STANDARD_MODE | orbit, cruise, altitude hold. QGroundControl does not offer the choice for this kind of vehicle | automatic test |
+| [Time Synchronization](#time-synchronization) | ✅ | TIMESYNC by the clock of the telemetry, SYSTEM_TIME, UTC for photos | no time for the video | automatic test |
 | [Parameter](#parameter) | 🟡 | two values to read | writing: refused on purpose | QGroundControl |
-| [Offboard Control](#offboard-control) | ❌ | | the messages are dropped. The app could do it | |
-| [Component Metadata](#component-metadata) | ❌ | | answered with UNSUPPORTED | |
-| [File Transfer](#file-transfer) | ❌ | | photos stay on the card | |
+| [Offboard Control](#offboard-control) | 🟡 | velocities and a yaw rate, in small limits | positions, accelerations, a heading, attitudes: refused | automatic test |
+| [Component Metadata](#component-metadata) | ✅ | what the two parameters mean | actions, events | automatic test |
+| [File Transfer](#file-transfer) | 🟡 | reading those descriptions | photos stay on the card. Writing: refused on purpose | automatic test, with pymavlink's client |
 
-✅ usable, with the limits named here. 🟡 in part. ❌ not there.
+✅ usable, with the limits named here. 🟡 in part.
 
 **Tested up to** means, from strong to weak: a *real flight*; the *aircraft's simulator* (a real Mini 4 Pro that believes it flies, nothing turns); the *aircraft on a table*; *QGroundControl* v5.1.5 with a made-up aircraft; an *automatic test*. Commands and missions need `--commands`.
 
@@ -48,6 +48,7 @@ One for the vehicle (component 1, quadrotor) and one for the camera (component 1
 | EXTENDED_SYS_STATE | 2 | `IsFlying`, `AreMotorsOn`, `FCFlightMode` |  |
 | HOME_POSITION | 0.5 | `HomeLocation` | needs `--takeoff-amsl`; its altitude is that of take-off |
 | CURRENT_MODE | 0.5 | `FCFlightMode` | goes with AVAILABLE_MODES |
+| SYSTEM_TIME | 1 | | the UTC is the computer's, the other time the phone's |
 | STATUSTEXT | on connect |  |  |
 
 What is not known is sent as MAVLink's "unknown", never as a made-up value. SET_MESSAGE_INTERVAL changes the rates, 20 Hz at most.
@@ -109,7 +110,7 @@ QGroundControl's Survey flies on while it takes photos; here the aircraft stops 
 | CAMERA_SETTINGS | `CameraWorkMode` | photo or video; zoom and focus unknown |
 | CAMERA_CAPTURE_STATUS | `IsShootingPhoto`, `IsRecording`, `RecordingTime`, `SDCardRemainSpace` | the photo count is since the bridge started |
 | STORAGE_INFORMATION | `CameraSDCardInserted`, `CameraSDCardState`, `SDCardTotalSpace` | any state but "NORMAL" is called unusable |
-| CAMERA_IMAGE_CAPTURED | `IsShootingPhoto` going from true to false | also for photos taken with the remote. Place and angles are those when the shutter began. No file name, no UTC. Not sent without a position. |
+| CAMERA_IMAGE_CAPTURED | `IsShootingPhoto` going from true to false | also for photos taken with the remote. Place and angles are those when the shutter began. The UTC is the computer's clock, not GPS time. No file name. Not sent without a position. |
 | VIDEO_STREAM_INFORMATION, _STATUS | | with `--video` |
 | IMAGE_START_CAPTURE | `KeyStartShootPhoto` | one photo; a series is DENIED. ACCEPTED when the phone took it, CAMERA_IMAGE_CAPTURED when it is over |
 | VIDEO_START_CAPTURE, VIDEO_STOP_CAPTURE | `KeyStartRecord`, `KeyStopRecord` | ACCEPTED when `IsRecording` changed |
@@ -131,11 +132,21 @@ Not taken: GIMBAL_MANAGER_SET_ATTITUDE (QGroundControl's joystick buttons) and R
 
 ## Standard Modes
 
-AVAILABLE_MODES lists DJI's modes with their names, CURRENT_MODE and the heartbeat tell the present one. All are `NON_STANDARD` and "not user selectable", and DO_SET_STANDARD_MODE is UNSUPPORTED. Some have a standard counterpart (return, landing, take-off, mission), which could be told.
+AVAILABLE_MODES lists DJI's modes with their names. CURRENT_MODE and the heartbeat tell the present one.
+
+| standard mode | DJI's mode | DO_SET_STANDARD_MODE does the same as |
+|---|---|---|
+| POSITION_HOLD | GPS_ATTI | DO_PAUSE_CONTINUE 0 |
+| SAFE_RECOVERY | GO_HOME | NAV_RETURN_TO_LAUNCH |
+| MISSION | NAVI_GO | MISSION_START, or going on with a paused one |
+| LAND | AUTO_LANDING | NAV_LAND |
+| TAKEOFF | AUTO_TAKE_OFF | NAV_TAKEOFF |
+
+The same rules hold as for those commands: `--commands`, and control taken first. Any other standard mode is FAILED. All other modes of DJI are `NON_STANDARD` and "not user selectable", and so are all of them without `--commands`. DO_SET_MODE with a mode number is UNSUPPORTED.
 
 ## Time Synchronization
 
-`time_boot_ms` is the phone's clock. TIMESYNC is answered by the same clock, as well as the bridge can tell it from here: late by the quickest way over the network, some milliseconds. CAMERA_IMAGE_CAPTURED has no UTC, and the RTP video no reference to that clock.
+`time_boot_ms` is the phone's clock. TIMESYNC is answered by the same clock, as well as the bridge can tell it from here: late by the quickest way over the network, some milliseconds. SYSTEM_TIME gives that clock together with UTC, and CAMERA_IMAGE_CAPTURED has the UTC at which the phone heard of the shutter. **This UTC is the clock of the computer the bridge runs on, not GPS time**, so it is as good as that computer's setting. The RTP video has no reference to any of these.
 
 ## Parameter
 
@@ -143,12 +154,21 @@ RTH_HEIGHT and HEIGHT_LIMIT, to read. A PARAM_SET is answered with the unchanged
 
 ## Offboard Control
 
-SET_POSITION_TARGET_LOCAL_NED and its kin are dropped; the protocol has no reply for them. The app already takes velocities with limits on speed, height and distance, and has followed a person with them in a real flight, from another program. The bridge does not pass them on yet. QGroundControl has no use for it; pymavlink and MAVSDK do.
+SET_POSITION_TARGET_LOCAL_NED, with velocities and if wanted a yaw rate. [examples/fly_velocities.py](examples/fly_velocities.py) shows it. It needs `--commands`, control taken first, and an aircraft that flies and hovers.
+
+- **Frames:** BODY_NED, BODY_OFFSET_NED and BODY_FRD are seen from the aircraft; LOCAL_NED and LOCAL_OFFSET_NED are north and east. Down is positive.
+- **Refused:** positions, accelerations, a heading, velocities left out in part, other frames, SET_POSITION_TARGET_GLOBAL_INT, SET_ATTITUDE_TARGET. The protocol has no answer for a setpoint, so the reason comes as STATUSTEXT (nothing comes for the last two).
+- **The first velocity takes the sticks.** There is no mode to choose before it.
+- **Send at 5 Hz or more.** After 0.4 s without one the aircraft hovers. After 2 s the bridge gives the sticks back, and after 3 s the phone does so by itself.
+- **The phone limits it**, whatever is asked: 1 m/s, 10 m from where it began, 10 m high, as the app starts for flying.
+- **A stop holds.** After any other command, or when the person takes over with a stick or the pause button, setpoints are ignored until the program has sent none for 2 s. After a takeover the phone has to be unlocked as well.
+
+The same part of the app has followed a person by velocities in a real flight, from another program. This way through the bridge has only been tried with a made-up aircraft. QGroundControl has no use for it. MAVSDK's `offboard` was not tried.
 
 ## Component Metadata
 
-COMPONENT_METADATA is answered with UNSUPPORTED. It would let a ground station load descriptions of parameters and actions by itself, and needs File Transfer or a web address.
+COMPONENT_METADATA points to `mftp:///general.json`, and that to `parameter.json` with the names, units and meanings of the two parameters. Both follow the schemas of mavlink/mavlink. The older COMPONENT_INFORMATION is UNSUPPORTED.
 
 ## File Transfer
 
-Not there. Photos come off the aircraft by USB.
+MAVLink FTP, for reading: list, open, read, burst read, checksum. There are only the two files above, made by the bridge; nothing of the computer's or the phone's disk can be reached. Whatever would write is refused with FILE_PROTECTED. Photos come off the aircraft by USB.
