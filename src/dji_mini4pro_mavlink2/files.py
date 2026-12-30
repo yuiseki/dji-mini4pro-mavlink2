@@ -44,7 +44,7 @@ def component_metadata(boot_ms: int, files: dict[str, bytes]):
 class Files:
     def __init__(self, files: dict[str, bytes]):
         self.files = files
-        self.open: dict[tuple[int, int], bytes] = {}  # one file for each who asks
+        self.open: dict[tuple[int, int], tuple[int, bytes]] = {}  # one file for each who asks, under the number it was opened with
         self.last: dict[tuple[int, int], tuple[bytes, list[bytes]]] = {}
 
     def answer(self, payload: bytes, by: tuple[int, int]) -> list[bytes]:
@@ -60,7 +60,7 @@ class Files:
             replies.append(self._pack(seq + 1, session, NAK, bytes([got]), opcode, 0, offset))
         else:
             for i, (at, part) in enumerate(got):
-                replies.append(self._pack(seq + 1 + i, 0, ACK, part, opcode, opcode == BURST and i == len(got) - 1, at))
+                replies.append(self._pack(seq + 1 + i, session, ACK, part, opcode, opcode == BURST and i == len(got) - 1, at))
         self.last[by] = payload, replies
         return replies
 
@@ -80,12 +80,12 @@ class Files:
                 return NOT_FOUND
             if opcode == CRC:
                 return [(0, struct.pack("<I", crc32(self.files[name])))]
-            self.open[by] = self.files[name]
+            self.open[by] = session, self.files[name]
             return [(0, struct.pack("<I", len(self.files[name])))]
         if opcode in (READ, BURST):
-            if by not in self.open or session:
+            if self.open.get(by, (None,))[0] != session:
                 return BAD_SESSION
-            f, step = self.open[by], min(size, ROOM) or ROOM
+            f, step = self.open[by][1], min(size, ROOM) or ROOM
             if offset >= len(f):
                 return EOF
             return [(at, f[at:at + step]) for at in range(offset, len(f), step)][:AT_ONCE if opcode == BURST else 1]

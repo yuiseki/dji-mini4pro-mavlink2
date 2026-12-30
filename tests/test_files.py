@@ -88,6 +88,20 @@ def test_a_lost_answer_is_given_again_and_two_readers_do_not_mix():
     assert ask(f, files.READ, size=239, seq=9, by=one)[0][-1] == bytes([files.BAD_SESSION])
 
 
+def test_the_number_of_the_session_comes_back():
+    """MAVProxy chooses one by itself and drops answers with another."""
+    f, by = Files({"a": b"xyz"}), (255, 230)
+
+    def one(opcode, session, seq, data=b""):
+        out = f.answer((HEAD.pack(seq, session, opcode, len(data) or 239, 0, 0, 0) + data).ljust(251, b"\0"), by)
+        return HEAD.unpack_from(out[0])[1:3], out[0][HEAD.size:HEAD.size + out[0][4]]
+
+    assert one(files.LIST, 209, 1, b"/")[0] == (209, files.ACK)
+    assert one(files.OPEN, 209, 3, b"/a")[0] == (209, files.ACK)
+    assert one(files.READ, 209, 5) == ((209, files.ACK), b"xyz")
+    assert one(files.READ, 7, 7) == ((7, files.NAK), bytes([files.BAD_SESSION]))
+
+
 def test_the_list_ends():
     f = Files({"a": b"1", "b": b"22"})
     assert ask(f, files.LIST, b"/")[0][-1] == b"Fa\t1\0Fb\t2\0"

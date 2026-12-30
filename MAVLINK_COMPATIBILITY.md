@@ -205,3 +205,21 @@ Works: `telemetry`, `param` (reading), `ftp` (reading), `component_metadata`, `m
 | `telemetry.flight_mode` is always unknown | `modes.current_mode` |
 | `param.set_param_*` ends in TIMEOUT | writing is refused on purpose |
 | `action.arm()`, `goto_location()` | not there |
+
+### MAVProxy 1.8.75
+
+Works: telemetry (`status`), `param show`, `ftp list`, `wp load` and `wp list`, `velocity`, and every command of the bridge with `long`: `long NAV_GUIDED_ENABLE 1`, then `long MISSION_START`, `long NAV_TAKEOFF`, `long NAV_LAND`, `long NAV_RETURN_TO_LAUNCH`, `long DO_PAUSE_CONTINUE 0`.
+
+| | |
+|---|---|
+| `wp load` is refused with "a heading of its own" | The fourth value of a point in a waypoint file is the heading, and 0 is north. Write `nan` for "as it comes". No home line at the top, which is ArduPilot's way |
+| `mode RTL`, `arm throttle` | refused. MAVProxy knows ArduPilot's modes only: use `long`, or `long 262 5` for a standard mode |
+| shows `Mode(106)`, and "fence breach" at the start | The first is DJI's P-GPS. The second only says that this vehicle tells of no fence |
+
+### MAVLink Server 0.11.1
+
+[bluerobotics/mavlink-server](https://github.com/bluerobotics/mavlink-server), for web programs. Works: vehicles, parameters, messages and file transfer over REST; commands over REST; telemetry and a whole mission, from upload to landing, over WebSocket.
+
+- **Start it with `--web-server 127.0.0.1:8080`.** By default it listens to the whole network and asks nobody who they are. The bridge takes commands only from its own computer, but the server is on that computer: whoever reaches its port can then fly the aircraft.
+- JSON has no NaN, which a mission needs for "no heading". The server reads JSON5: send `NaN` as it is.
+- Take a system id of your own in the messages you send, not the vehicle's 1.

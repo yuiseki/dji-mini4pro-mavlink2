@@ -60,6 +60,8 @@ The packets of the second survey, compared afterwards with what the phone had se
 
 - **pymavlink 2.4.50**, `interop/pymavlink_check.py`: 29 checks each with the dialects `common` and `ardupilotmega`. Upload, download in the old and the new form, a mission of three photos to the landing, parameters, file transfer, TIMESYNC, PING, the tlog. Found and changed: DJI's mode numbers were read as ArduCopter's (6 is RTL there), so 100 is added to them. A plan in the old MISSION_ITEM form was ignored without a word; it is refused with a reason now.
 - **MAVSDK 4.8.0**, `interop/mavsdk_check.py`: 74 checks, among them seven of MAVSDK's calls that cannot work with a vehicle that is not PX4 or ArduPilot. Found and changed: SYS_STATUS was missing, from which MAVSDK takes whether the position is good; and the standard mode the aircraft was in already was answered with "not now".
+- **MAVProxy 1.8.75**, `interop/mavproxy_check.py`: 20 steps typed into its prompt: telemetry, parameters, files, a mission with two photos to the landing, take-off, a push by velocity, return as a standard mode. Found and changed: answers of the file transfer carried session 0 instead of the number that was asked with, and MAVProxy dropped them.
+- **MAVLink Server 0.11.1**, `interop/mavlink_server_check.py`: 12 checks over REST and WebSocket, from the list of vehicles to a mission with a photo and its landing.
 
 ## What QGC asks and does
 
