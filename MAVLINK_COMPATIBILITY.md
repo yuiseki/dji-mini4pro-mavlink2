@@ -49,7 +49,7 @@ One for the vehicle (component 1, quadrotor) and one for the camera (component 1
 | BATTERY_STATUS | 1 | `ChargeRemainingInPercent`, `CellVoltages`, `Voltage`, `Current`, `BatteryTemperature` | without cell voltages the total is sent as one cell |
 | EXTENDED_SYS_STATE | 2 | `IsFlying`, `AreMotorsOn`, `FCFlightMode` |  |
 | HOME_POSITION | 0.5 | `HomeLocation` | needs `--takeoff-amsl`; its altitude is that of take-off |
-| SYS_STATUS | 1 | the battery again, `GPSSignalLevel` | GPS is the only sensor in it: DJI says nothing about the others |
+| SYS_STATUS | 1 | the battery again, `GPSSignalLevel`, `AreMotorsOn` | GPS and motors are the only sensors in it: DJI says nothing about the others |
 | CURRENT_MODE | 0.5 | `FCFlightMode` | goes with AVAILABLE_MODES |
 | SYSTEM_TIME | 1 | | the UTC is the computer's, the other time the phone's |
 | STATUSTEXT | on connect |  |  |
@@ -179,7 +179,19 @@ MAVLink FTP, for reading: list, open, read, burst read, checksum. There are only
 
 ## With other software
 
-Tried with the bridge and its made-up aircraft. `interop/` has the programs that did it; details are in [docs/TESTS.md](docs/TESTS.md#with-other-software).
+Tried with the bridge and its made-up aircraft. `interop/` has the programs that did it; details are in [docs/TESTS.md](docs/TESTS.md#with-other-software). None of it has been tried with a real aircraft.
+
+| software | see the aircraft | upload a mission | fly | to know |
+|---|---|---|---|---|
+| [pymavlink](#pymavlink-2450) 2.4.50 | ✅ | ✅ | ✅ | the examples use it |
+| [MAVSDK](#mavsdk-480-for-python) 4.8.0 for Python | ✅ | ✅ | ✅ | with its `modes`, not with `action.hold` and the like |
+| [MAVProxy](#mavproxy-1875) 1.8.75 | ✅ | ✅ | ✅ | commands are typed with `long` |
+| [MAVLink Server](#mavlink-server-0111) 0.11.1 | ✅ | ✅ | ✅ | for web programs. **Keep its port to your own computer** |
+| [MAVROS](#mavros-2180-ros-2-jazzy) 2.18.0 | ✅ | ✅ | ✅ | `cmd_vel` too |
+| [MAVLink Camera Manager](#mavlink-camera-manager-t3264) t3.26.4 | takes the video | | | shows the bridge's picture to others |
+| [Mission Planner](#mission-planner-1383) 1.3.83 | ✅ | ✅ | ❌ | it has no button to take control |
+
+Every one of them has to take control first, with NAV_GUIDED_ENABLE (92) and 1. A point of a mission needs NaN for its heading, "as it comes"; 0 is north, which this aircraft is not told.
 
 ### pymavlink 2.4.50
 
@@ -243,3 +255,13 @@ Start `mavros_node` with `fcu_url:=udp://127.0.0.1:14550@`; the launch files for
 | starting a mission | `cmd/command` with command 300. A heading of NaN in each waypoint |
 | `set_mode`, `cmd/arming` | refused. MAVROS knows the modes of PX4 and ArduPilot only; `state.mode` says `CMODE(106)` |
 | `cmd_vel` | east and north, as ROS has it. At 5 Hz or more, and the limits of [Offboard Control](#offboard-control) hold |
+
+### Mission Planner 1.3.83
+
+Its [development build for Linux](https://github.com/ArduPilot/MissionPlanner/releases/tag/linux-latest) of 2026-12-28; the Windows version was not tried. Connect with UDP and port 14550. Works: attitude, height, speed, position and track, battery, GPS, parameters; Load File and Write for a mission.
+
+| | |
+|---|---|
+| nothing that flies can be started from its screen | There is no button for NAV_GUIDED_ENABLE. Start the mission from another program; Mission Planner shows the flight |
+| "Write" is refused with INVALID_PARAM4 | write `NaN` into the P4 column, or the file, for each waypoint and the take-off. `nan` is not understood here |
+| the mode is "Unknown", the airspeed `NaN` | It knows ArduPilot's modes. DJI does not tell the airspeed |
