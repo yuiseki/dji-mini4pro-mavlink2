@@ -52,13 +52,18 @@ def test_attitude_is_in_radians_with_unknown_rates():
 
 
 def test_sys_status_says_only_what_is_known():
-    gps = m.MAV_SYS_STATUS_SENSOR_GPS
-    x = wire(messages.sys_status(state(Voltage=7900, Current=-4500, CellVoltages="[3950, 3949]", ChargeRemainingInPercent=83, GPSSignalLevel="LEVEL_4"), None))
+    gps, motors = m.MAV_SYS_STATUS_SENSOR_GPS, m.MAV_SYS_STATUS_SENSOR_MOTOR_OUTPUTS
+    x = wire(messages.sys_status(state(AreMotorsOn=None, Voltage=7900, Current=-4500, CellVoltages="[3950, 3949]", ChargeRemainingInPercent=83, GPSSignalLevel="LEVEL_4"), None))
     assert (x.voltage_battery, x.current_battery, x.battery_remaining) == (7899, 450, 83)
     assert x.onboard_control_sensors_present == x.onboard_control_sensors_enabled == gps and x.onboard_control_sensors_health == gps
     x = wire(messages.sys_status(state(Voltage=None, Current=None, CellVoltages=None, ChargeRemainingInPercent=None, GPSSignalLevel="LEVEL_1"), None))
     assert (x.voltage_battery, x.current_battery, x.battery_remaining) == (0xFFFF, -1, -1)
-    assert x.onboard_control_sensors_health == 0
+    assert x.onboard_control_sensors_health & gps == 0
+    # Mission Planner writes SAFE over the horizon, in the air too, unless this is enabled.
+    x = wire(messages.sys_status(state(AreMotorsOn=True), None))
+    assert x.onboard_control_sensors_enabled & motors and x.onboard_control_sensors_health & motors
+    x = wire(messages.sys_status(state(AreMotorsOn=False), None))
+    assert x.onboard_control_sensors_present & motors and not x.onboard_control_sensors_enabled & motors
 
 
 def test_battery():

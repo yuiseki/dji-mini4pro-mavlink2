@@ -64,6 +64,8 @@ The packets of the second survey, compared afterwards with what the phone had se
 - **MAVLink Server 0.11.1**, `interop/mavlink_server_check.py`: 12 checks over REST and WebSocket, from the list of vehicles to a mission with a photo and its landing.
 - **MAVLink Camera Manager t3.26.4**, `interop/camera_manager_check.py`: 9 checks, with a test picture of 1280 x 720 sent by the bridge's own RTP sender, and MAVLink Server between the three. The manager found out the format, decoded a picture without faults, and showed its camera (component 106) next to the bridge's (100). Not tried: its WebRTC and RTSP outputs, and the aircraft's picture.
 - **MAVROS 2.18.0 on ROS 2 Jazzy**, `interop/mavros_check.py`: 21 checks from a ROS 2 node: state, position, attitude, battery, home; take-off, 5 s of `cmd_vel` to the east (8.7 m east, 0.0 m north, with a made-up aircraft at four times the speed), landing; a mission pushed, pulled, flown and cleared.
+- **Mission Planner 1.3.83**, development build for Linux of 2026-12-28, by its screen and the packets: connecting over UDP, a file of three points and two photos loaded and written, and a flight started by another program shown with height, speed and track. Found and changed: it sends commands that are no place in the frame of the plan, and the bridge read the "one photo" in them as a latitude; and it wrote SAFE over the horizon in flight until SYS_STATUS told that the motors turn. Not reached: starting a mission from Mission Planner by a script of its own. Given with `/script` the script did not begin, in three tries, and one start of the program stopped at its first picture.
+- QGC v5.1.5 after all these changes, on the ground and in flight: the same as before.
 
 ## What QGC asks and does
 

@@ -418,3 +418,20 @@ def test_a_plan_in_the_old_coarse_form_is_refused_with_a_reason():
     assert "MISSION_ITEM_INT" in r.get("STATUSTEXT").text + r.get("STATUSTEXT").text
     assert r.get("MISSION_ACK").type == c.MAV_MISSION_UNSUPPORTED
     r.station.close()
+
+
+def test_a_photo_in_the_frame_of_a_place_is_still_one_photo():
+    """Mission Planner gives every command the frame of the plan. What is no place comes as it is, not times 1e7."""
+    r = Rig(aircraft=MockAircraft())
+    lat, lon = (round(v * 1e7) for v in MockAircraft().at[:2])
+    nan = math.nan
+    items = [(22, (0, 0, 0, nan), lat, lon, 10), (16, (0, 0, 0, nan), lat + 1000, lon, 10), (203, (0, 0, 0, 0), 1, 0, 0), (20, (0, 0, 0, 0), 0, 0, 0)]
+    r.gcs.mav.mission_count_send(1, 1, len(items))
+    for i, (command, p, x, y, z) in enumerate(items):
+        assert r.get("MISSION_REQUEST_INT").seq == i
+        r.gcs.mav.mission_item_int_send(1, 1, i, 3, command, 0, 1, *p, x, y, z)
+    assert r.get("MISSION_ACK").type == c.MAV_MISSION_ACCEPTED
+    r.gcs.mav.mission_request_int_send(1, 1, 2)
+    back = r.get("MISSION_ITEM_INT")
+    assert (back.frame, back.command, back.x, back.y) == (3, 203, 1, 0)
+    r.station.close()

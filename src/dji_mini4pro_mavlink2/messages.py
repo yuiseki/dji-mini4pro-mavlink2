@@ -95,11 +95,12 @@ def battery(s: State, amsl):
 
 
 def sys_status(s: State, amsl):
-    """Many ground stations read the battery from here. GPS is the only sensor DJI says anything about."""
-    gps = m.MAV_SYS_STATUS_SENSOR_GPS
+    """Many ground stations read the battery from here. DJI tells of the GPS and the motors, and of no other sensor."""
+    gps, motors = m.MAV_SYS_STATUS_SENSOR_GPS, m.MAV_SYS_STATUS_SENSOR_MOTOR_OUTPUTS
+    turning = motors if s.motors else 0
     volts = sum(s.battery_cells) if s.battery_cells else s.battery_volts
     return m.MAVLink_sys_status_message(
-        gps, gps, gps if (s.gps_level or 0) >= 3 else 0, 0, round(volts * 1000) if volts else U16,
+        gps | (0 if s.motors is None else motors), gps | turning, (gps if (s.gps_level or 0) >= 3 else 0) | turning, 0, round(volts * 1000) if volts else U16,
         -1 if s.battery_amps is None else max(0, round(s.battery_amps * 100)), -1 if s.battery is None else s.battery, 0, 0, 0, 0, 0, 0)
 
 

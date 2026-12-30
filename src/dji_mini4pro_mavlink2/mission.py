@@ -18,6 +18,15 @@ RUNNING = {"ENTER_WAYLINE", "EXECUTING", "RECOVERING", "RETURN_TO_START_POINT"}
 PAUSED = {"INTERRUPTED"}
 
 
+# Commands that are no place. Some ground stations send them in the frame of the plan all the same, with x and y as they are.
+NO_PLACE = {m.MAV_CMD_NAV_RETURN_TO_LAUNCH, m.MAV_CMD_DO_CHANGE_SPEED, m.MAV_CMD_DO_MOUNT_CONTROL, m.MAV_CMD_DO_DIGICAM_CONTROL,
+            m.MAV_CMD_DO_SET_CAM_TRIGG_DIST, m.MAV_CMD_IMAGE_START_CAPTURE, m.MAV_CMD_SET_CAMERA_MODE}
+
+
+def is_place(item) -> bool:
+    return item.frame != m.MAV_FRAME_MISSION and item.command not in NO_PLACE
+
+
 class Mission:
     def __init__(self, send, say, limits=Limits(), clock=time.monotonic):
         """send(message), say(text, bad)"""
@@ -95,7 +104,7 @@ class Mission:
     def _take(self, q, by):
         if self.incoming is None or by != self.by or q.seq != len(self.incoming):
             return  # late, twice, or out of order: what is missing is asked for again
-        place = q.frame != m.MAV_FRAME_MISSION
+        place = is_place(q)
         k = 1e-7 if place else 1
         self.incoming.append(Item(q.command, q.frame, [q.param1, q.param2, q.param3, q.param4], q.x * k, q.y * k, q.z))
         if len(self.incoming) < self.count:
@@ -116,7 +125,7 @@ class Mission:
 
     def _give(self, seq, by):
         i = self.items[seq]
-        k = 1e7 if i.frame != m.MAV_FRAME_MISSION else 1
+        k = 1e7 if is_place(i) else 1
         whole = lambda v: round(v * k) if math.isfinite(v) else 0
         self.send(m.MAVLink_mission_item_int_message(*by, seq, i.frame, i.command, int(seq == self.seq), 1, *i.p, whole(i.x), whole(i.y), i.z, 0))
 
