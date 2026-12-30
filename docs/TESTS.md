@@ -4,11 +4,33 @@ What stands behind [MAVLINK_COMPATIBILITY.md](../MAVLINK_COMPATIBILITY.md). QGro
 
 ## Real flights, 2026-12-30
 
+Outdoors in almost no wind (0.2 m/s), with one DJI Mini 4 Pro, a DJI RC-N2, a Pixel 7 and a MacBook Pro. A person held the remote and approved each flight.
+
+| flight | mission sent and started by | result |
+|---|---|---|
+| 3 photos at 20 m | a small MAVLink program | ended on purpose after the first photo: a stick on the remote stopped the mission, and the person flew it back and landed |
+| survey, 27 photos at 24 m | a small MAVLink program, QGroundControl displaying | 27 of 27 photos, returned and landed by itself, about 4 minutes, 93 % to 82 % battery. The network between phone and computer failed for a moment; the aircraft flew on |
+| the same survey | **QGroundControl v5.1.5's own screen**: Upload, "1. Take control", "3. Start mission" | 27 of 27 photos, returned and landed by itself, about 4 minutes, 72 % to 60 % battery |
+
+The survey was planned by [DroneTM](https://github.com/hotosm/drone-tm) and exported as a QGroundControl plan. It was moved as a whole by about 10 m, because the take-off place was not the planned one. Photos were counted from the files the aircraft reported.
+
+The 27 photos of each survey became one map each with OpenDroneMap: every photo placed, about 1,570 m² at 0.4 cm per pixel of the photos. The two maps, laid over each other by their GPS places alone, are 0.9 m apart on average and differ by 2.5 % in scale; once moved, turned and scaled onto each other, half of 1,102 matched points are within 0.9 cm and 95 % within 2.0 cm. Without ground control points the shape is good, and place and scale are only as good as the aircraft's GPS.
+
+### In detail
+
 The app's code ran inside DJI's sample app, and another program stood between the phone and the bridge.
 
 A plan of 9 items (3 photos) was stopped after its first photo by a stick on the remote. A DroneTM plan of 58 items (28 points, 27 photos, 24 m high), moved as a whole by about 10 m, flew twice to the landing after the return, with 27 new files each time: once sent and started by a program through the bridge, once by QGC v5.1.5's own Upload and MAVLink Actions. In the tlog of the second all 58 items are there, the points within 0.01 m of the plan file, and MISSION_START was answered IN_PROGRESS and then ACCEPTED. MISSION_START was refused before the first flight because the camera was in video mode; SET_CAMERA_MODE to photo was accepted and used. Pause and resume by command: not in a real flight.
 
 The packets of the second survey, compared afterwards with what the phone had sent: 1,300 positions, none more than 7 mm away; heights and speeds equal; on the ground, take-off, in the air, landing, on the ground in this order; 27 CAMERA_IMAGE_CAPTURED for 27 photos.
+
+### Not covered by these flights
+
+- **The app and the bridge as they are here.** What flew had the same link, limits and mission code, but the app ran inside DJI's sample app, and another program stood between the phone and the bridge. That program is gone: the bridge now speaks to the phone itself. The app and the bridge as they are here have flown a mission in the aircraft's simulator, stopped by the pause button and by a stick. The aircraft's live picture and attitude were seen in QGroundControl v5.1.5 with the aircraft in the hand.
+- "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
+- Velocities through the bridge (offboard control), and choosing a standard mode. Tried in the simulator only.
+- Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
+- Wind, longer distances, other phones, other aircraft.
 
 ## In the aircraft's own simulator
 

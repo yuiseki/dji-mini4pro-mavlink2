@@ -100,7 +100,7 @@ Everything else in a plan is refused, with the item and the reason. Without a re
 | DO_PAUSE_CONTINUE | `pauseMission`, `resumeMission` |
 | starting at another item, fences, rally points, partial lists | refused |
 
-QGroundControl's Survey flies on while it takes photos; here the aircraft stops for each one, so it takes longer than QGroundControl says. Up to 500 points in the simulator; for a real flight the phone lets only small ones through, 30 points within 25 m (see the [README](README.md#missions)).
+QGroundControl's Survey flies on while it takes photos; here the aircraft stops for each one, so it takes longer than QGroundControl says. Up to 500 points in the simulator; for a real flight the phone lets only small ones through, 30 points within 25 m (see the [HOWTO](HOWTO.md#missions)).
 
 ## Camera v2
 
