@@ -96,14 +96,16 @@ class MacLink private constructor(
 
     private fun missionBlocked(file: File): String? = when {
         !real -> if (simulated) null.also { review(file) } else "the simulator is not running"
-        missions == null -> "missions need the button \"Allow flying + missions\" on the phone"
+        missions == null -> "missions need the button \"Allow flying + missions\" or \"Allow flying + survey\" on the phone"
         else -> refuse(file, missions)
     }
 
     private fun refuse(file: File, limits: MissionLimits) = MissionCheck.refuse(file.inputStream(), limits, home(), values["GoHomeHeight"] as? Int)
 
     /** What the check for a real flight would say. For the log only, so that it is not first run on the day. */
-    fun review(file: File) = Preset.MISSIONS.mission?.let { LinkLog.i("link: mission for a real flight: ${if (file.isFile) refuse(file, it) ?: "ok" else "no file"}") }
+    fun review(file: File) = Preset.values().forEach { p ->
+        p.mission?.let { LinkLog.i("link: mission for a real flight, ${p.name}: ${if (file.isFile) refuse(file, it) ?: "ok" else "no file"}") }
+    }
 
     private fun home() = (values["HomeLocation"] as? LocationCoordinate2D)?.takeIf { values["IsHomeLocationSet"] == true }?.let { it.latitude to it.longitude }
 

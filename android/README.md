@@ -46,6 +46,7 @@ The app has to be on the screen, unlocked, at that moment. After that a foregrou
 | `sim` | fly in the aircraft's own simulator, after `phone.sh sim_start` |
 | `fly`, on the screen "Allow flying" | fly for real: up to 1 m/s, within 10 m of where the computer took the sticks and 10 m high |
 | on the screen only, "Allow flying + missions" | also a small mission: up to 30 points, 5 to 25 m high, within 25 m, 3 m/s |
+| on the screen only, "Allow flying + survey" | instead a larger mission from high up: up to 120 points, 40 to 55 m high, within 150 m, 5 m/s. Not flown for real yet |
 
 ## What keeps it safe
 

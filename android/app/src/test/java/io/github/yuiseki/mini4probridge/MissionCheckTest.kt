@@ -83,5 +83,31 @@ class MissionCheckTest {
     }
 
     @Test
-    fun onlyOnePresetHasMissions() = assertEquals(listOf(Preset.MISSIONS), Preset.values().filter { it.mission != null })
+    fun onlyTwoPresetsHaveMissions() = assertEquals(listOf(Preset.MISSIONS, Preset.SURVEY), Preset.values().filter { it.mission != null })
+
+    /** missions/survey.kmz was written by the bridge too: 98 photos from 50 m, up to 132 m away, 4 m/s, home at the end. */
+    @Test
+    fun theBridgesSurveyNeedsTheSurveyPreset() {
+        fun refused(p: Preset) = MissionCheck.refuse(javaClass.getResourceAsStream("/missions/survey.kmz")!!, p.mission!!, home, 60)
+        assertNull(refused(Preset.SURVEY))
+        assertNotNull(refused(Preset.MISSIONS))
+    }
+
+    /** The small preset stays as small as it was. */
+    @Test
+    fun theSmallPresetIsSmall() = assertEquals(MissionLimits(lowest = 5.0, height = 25.0, radius = 25.0, speed = 3.0, points = 30), Preset.MISSIONS.mission)
+
+    /** A survey keeps 30 m from what is on the ground by its height, so a low plan is not one. */
+    @Test
+    fun aSurveyIsHigh() {
+        val survey = Preset.SURVEY.mission!!
+        fun at(height: Int) = check(good.replace("<wpml:executeHeight>20<", "<wpml:executeHeight>$height<"), survey)
+        assertNotNull(check(good, survey))
+        assertNotNull(at(39))
+        assertNull(at(50))
+        assertNotNull(at(56))
+        assertTrue(survey.height < Monitor.HOME_HEIGHT)
+        // By hand and by velocities it may go no farther than with the other presets.
+        assertEquals(Preset.FLY.limits, Preset.SURVEY.limits)
+    }
 }

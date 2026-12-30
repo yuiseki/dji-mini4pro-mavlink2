@@ -176,7 +176,7 @@ class MonitorActivity : Activity() {
         val token = LinkService.token(this) ?: return toast("No token yet: the first start has to come from the computer")
         LinkService.send(this, Intent().putExtra("cmd", "start").putExtra("token", token).putExtra("preset", preset.name).putExtra(MacLink.ON_SCREEN, true))
         val near = preset.limits?.let { "Flying: ${it.radius.toInt()} m around, ${it.ceiling.toInt()} m high" }
-        val far = preset.mission?.let { "Missions: ${it.radius.toInt()} m around, ${it.height.toInt()} m high" }
+        val far = preset.mission?.let { "Missions: ${it.radius.toInt()} m around, ${it.lowest.toInt()} to ${it.height.toInt()} m high" }
         toast(listOfNotNull(near, far).joinToString("\n").ifEmpty { "Started, view only" })
     }
 
@@ -295,6 +295,7 @@ class MonitorActivity : Activity() {
         button("View only", restart = true, long = false) { start(Preset.READ) }
         button("Allow flying", restart = true, long = true) { start(Preset.FLY) }
         button("Allow flying + missions", restart = true, long = true) { start(Preset.MISSIONS) }
+        button("Allow flying + survey", restart = true, long = true) { start(Preset.SURVEY) }
         button("Unlock", restart = false, long = true, act = ::unlock)
         button("Return height ${Monitor.HOME_HEIGHT} m", restart = true, long = true, act = ::homeHeight)
 

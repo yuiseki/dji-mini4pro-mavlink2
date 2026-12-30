@@ -106,7 +106,7 @@ Everything else in a plan is refused, with the item and the reason. Without a re
 | starting at another item, fences, rally points, partial lists | refused |
 | MISSION_ITEM, the old form | refused with a reason: its places are rounded to a metre or more. MISSION_REQUEST_INT asks for the exact one |
 
-QGroundControl's Survey flies on while it takes photos; here the aircraft stops for each one, so it takes longer than QGroundControl says. Up to 500 points in the simulator; for a real flight the phone lets only small ones through, 30 points within 25 m (see the [HOWTO](HOWTO.md#missions)).
+QGroundControl's Survey flies on while it takes photos; here the aircraft stops for each one, so it takes longer than QGroundControl says. Up to 500 points in the simulator; for a real flight the phone lets only small ones through, 30 points within 25 m, or 120 points within 150 m from 40 m up (see the [HOWTO](HOWTO.md#missions)).
 
 ## Camera v2
 
