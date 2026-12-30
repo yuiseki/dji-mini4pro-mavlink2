@@ -74,7 +74,7 @@ uv run python examples/fly_plan.py survey.plan --start
 
 With `--commands` QGroundControl's own camera panel takes photos, changes between photo and video and records, and its gimbal menu tilts the camera. This needs no "Take control".
 
-`--video` sends the live picture to QGroundControl: H.264 over RTP to port 5600, as the phone made it, 1920 wide at 2.5 Mbit/s. On a slow network `--video 960x1200`. Without it the phone sends no pictures. It works without `--commands`.
+`--video` sends the live picture to QGroundControl: H.264 over RTP to port 5600, as the phone made it, 1920 wide at 2.5 Mbit/s. On a slow network `--video 960x1200`. **Turn on "Low Latency Mode" in QGroundControl's video settings:** without it QGroundControl 5.1.5 drops pictures whenever the network brings several at once, and moving things leave a trail. Without it the phone sends no pictures. It works without `--commands`.
 
 `--tlog FILE` records every packet of both directions. QGroundControl and pymavlink can read it.
 

@@ -2,21 +2,37 @@
 from __future__ import annotations
 
 import os
+import queue
 import re
 import socket
 import struct
+import threading
+import time
 
 MAX = 1200  # bytes in a packet, so that none is cut on its way
 TYPE = 96  # what QGroundControl expects of H.264
+# Between two pictures. The network brings several at once now and then, and QGroundControl 5.1.5 keeps only two coded
+# pictures before its decoder: it throws the older ones away, and what builds on them comes out wrong.
+GAP_S = 0.015
 
 
 class Rtp:
     def __init__(self, to: tuple[str, int]):
         self.to, self.sock = to, socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.seq, self.source = 0, os.urandom(4)
+        self.seq, self.source, self.waiting = 0, os.urandom(4), queue.SimpleQueue()
+        threading.Thread(target=self._run, daemon=True).start()
 
     def picture(self, coded: bytes, ns: int):
-        """coded: one picture as Annex B, a key frame with its parameter sets before it."""
+        """coded: one picture as Annex B, a key frame with its parameter sets before it. Returns at once."""
+        self.waiting.put((coded, ns))
+
+    def _run(self):
+        while True:
+            coded, ns = self.waiting.get()
+            self._send(coded, ns)
+            time.sleep(GAP_S)
+
+    def _send(self, coded: bytes, ns: int):
         parts = [p for unit in re.split(rb"\x00\x00\x00?\x01", coded) if unit for p in self._parts(unit)]
         for i, part in enumerate(parts):
             last = i == len(parts) - 1

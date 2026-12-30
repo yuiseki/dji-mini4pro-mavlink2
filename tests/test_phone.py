@@ -143,3 +143,18 @@ def test_rtp_puts_every_part_of_a_picture_together_again():
     assert [p[4][1] >> 6 & 1 for p in parts] == [0] * (len(parts) - 1) + [1]
     assert [p[0] for p in got] == [0] * (len(got) - 2) + [1, 1]  # the last of each picture is marked
     assert got[-1][3] - got[0][3] == 3000
+
+
+def test_pictures_that_come_at_once_go_out_one_after_the_other():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))
+    s.settimeout(1)
+    rtp, began = Rtp(s.getsockname()), time.monotonic()
+    for i in range(4):
+        rtp.picture(b"\0\0\0\1\x41" + bytes([i]), i)
+    assert time.monotonic() - began < 0.01  # whoever reads from the phone is not held up
+    at = []
+    for i in range(4):
+        assert s.recv(100)[-1] == i
+        at.append(time.monotonic())
+    assert all(b - a > 0.01 for a, b in zip(at, at[1:]))
