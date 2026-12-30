@@ -89,13 +89,16 @@ class MonitorActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        keys.start()
-        DeviceHealthManager.getInstance().addDJIDeviceHealthInfoChangeListener(health)
+        Sdk.whenReady(this) {
+            keys.start()
+            DeviceHealthManager.getInstance().addDJIDeviceHealthInfoChangeListener(health)
+        }
         handler.post(tick)
     }
 
     override fun onStop() {
         handler.removeCallbacks(tick)
+        Sdk.forget(this)
         keys.stop()
         DeviceHealthManager.getInstance().removeDJIDeviceHealthInfoChangeListener(health)
         tooHot = false
@@ -308,14 +311,17 @@ class MonitorActivity : Activity() {
         setBackgroundColor(Color.BLACK)
         val surface = SurfaceView(context)
         addView(surface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        val stream = MediaDataCenter.getInstance().cameraStreamManager
         surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
-                stream.putCameraStreamSurface(ComponentIndexType.LEFT_OR_MAIN, holder.surface, width, height, ScaleType.CENTER_INSIDE)
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Sdk.whenReady(surface) {
+                MediaDataCenter.getInstance().cameraStreamManager.putCameraStreamSurface(ComponentIndexType.LEFT_OR_MAIN, holder.surface, width, height, ScaleType.CENTER_INSIDE)
+            }
 
-            override fun surfaceDestroyed(holder: SurfaceHolder) = stream.removeCameraStreamSurface(holder.surface)
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                Sdk.forget(surface)
+                MediaDataCenter.getInstance().cameraStreamManager.removeCameraStreamSurface(holder.surface)
+            }
         })
     }
 

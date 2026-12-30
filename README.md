@@ -94,7 +94,7 @@ The 27 photos of each survey became one map each with OpenDroneMap: every photo 
 
 Not covered by these flights:
 
-- **The app and the bridge as they are here.** What flew had the same link, limits and mission code, but the app ran inside DJI's sample app, and another program stood between the phone and the bridge. That program is gone: the bridge now speaks to the phone itself. The app on its own has flown in the aircraft's simulator, still with that program.
+- **The app and the bridge as they are here.** What flew had the same link, limits and mission code, but the app ran inside DJI's sample app, and another program stood between the phone and the bridge. That program is gone: the bridge now speaks to the phone itself. The app and the bridge as they are here have flown a mission in the aircraft's simulator, stopped by the pause button and by a stick.
 - "2. Take off", "Land here", "Return home", "STOP and hover" and "Go on with mission" as commands of the bridge. They have been tried in the simulator only.
 - Photos, recording and the gimbal from QGroundControl's camera panel. Only the change to photo mode was used.
 - Wind, longer distances, other phones, other aircraft.

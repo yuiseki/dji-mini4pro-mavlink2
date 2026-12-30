@@ -27,7 +27,7 @@ class LinkService : Service() {
         startForeground(1, notification())
         Mission.folder = java.io.File(getExternalFilesDir(null), "kmz")
         when (intent?.getStringExtra("cmd")) {
-            "start" -> {
+            "start" -> Sdk.whenReady(this) {
                 link?.stop()
                 link = MacLink.create(intent)
                 current = link
@@ -53,6 +53,7 @@ class LinkService : Service() {
     }
 
     override fun onDestroy() {
+        Sdk.forget(this)
         link?.stop()
         link = null
         current = null

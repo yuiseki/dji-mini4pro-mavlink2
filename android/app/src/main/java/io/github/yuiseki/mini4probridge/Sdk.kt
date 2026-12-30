@@ -15,26 +15,55 @@ import dji.v5.network.DJINetworkManager
 
 /** Starts DJI's SDK and registers the app with its key. Without that the SDK never shows an aircraft. */
 object Sdk {
+    private val main = Handler(Looper.getMainLooper())
+    private val waiting = mutableMapOf<Any, () -> Unit>()
     private var ready = false
+    private var initialized = false
+
+    /**
+     * Runs [what] on the main thread as soon as the SDK can be used, a few seconds after the app was opened: once it is
+     * registered, initialized is too early. Who listens before gets no error, and never hears anything. The last wish of each [owner] counts.
+     */
+    fun whenReady(owner: Any, what: () -> Unit) {
+        main.post { if (ready) what() else waiting[owner] = what }
+    }
+
+    fun forget(owner: Any) {
+        main.post { waiting.remove(owner) }
+    }
+
+    private fun open() {
+        main.post {
+            if (ready) return@post
+            ready = true
+            waiting.values.toList().also { waiting.clear() }.forEach { it() }
+        }
+    }
 
     fun start(app: Application) {
         SDKManager.getInstance().init(app, InitSettings(SDKLinKMode.LOCAL), object : SDKManagerCallback {
             override fun onInitProcess(event: DJISDKInitEvent, totalProcess: Int) {
                 LinkLog.i("sdk: $event")
                 if (event == DJISDKInitEvent.INITIALIZE_COMPLETE) {
-                    ready = true
+                    initialized = true
                     SDKManager.getInstance().registerApp()
                 }
             }
 
-            override fun onRegisterSuccess() = LinkLog.i("sdk: registered")
+            override fun onRegisterSuccess() {
+                LinkLog.i("sdk: registered")
+                open()
+            }
 
             override fun onRegisterFailure(error: IDJIError) {
                 LinkLog.w("sdk: not registered: $error")
-                Handler(Looper.getMainLooper()).post { Toast.makeText(app, "DJI registration failed: ${error.errorCode()}", Toast.LENGTH_LONG).show() }
+                main.post { Toast.makeText(app, "DJI registration failed: ${error.errorCode()}", Toast.LENGTH_LONG).show() }
             }
 
-            override fun onProductConnect(productId: Int) = LinkLog.i("sdk: product $productId connected")
+            override fun onProductConnect(productId: Int) {
+                LinkLog.i("sdk: product $productId connected")
+                open()
+            }
             override fun onProductDisconnect(productId: Int) = LinkLog.i("sdk: product $productId gone")
             override fun onProductChanged(productId: Int) = LinkLog.i("sdk: product $productId")
             override fun onRemoteServerStateUpdated(serverState: ServerState) = Unit // only for DJI's own controllers with a screen
@@ -45,7 +74,7 @@ object Sdk {
         })
         // The first registration needs the internet, which may come later.
         DJINetworkManager.getInstance().addNetworkStatusListener { online ->
-            if (ready && online && !SDKManager.getInstance().isRegistered) SDKManager.getInstance().registerApp()
+            if (initialized && online && !SDKManager.getInstance().isRegistered) SDKManager.getInstance().registerApp()
         }
     }
 }
