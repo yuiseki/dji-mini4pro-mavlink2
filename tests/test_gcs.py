@@ -435,3 +435,13 @@ def test_a_photo_in_the_frame_of_a_place_is_still_one_photo():
     back = r.get("MISSION_ITEM_INT")
     assert (back.frame, back.command, back.x, back.y) == (3, 203, 1, 0)
     r.station.close()
+
+
+def test_distances_come_five_times_a_second(rig):
+    assert rig.count(3)["OBSTACLE_DISTANCE"] == pytest.approx(15, abs=3)
+    d = rig.get("OBSTACLE_DISTANCE")
+    assert 0 < min(d.distances) < d.max_distance < max(d.distances)  # the made-up post, and nothing else
+    rig.change = {"Avoidance": None}  # the sensors stop: said, not left out, so that nobody goes on with the last ones
+    time.sleep(0.5)
+    rig.count(0.1)
+    assert set(rig.get("OBSTACLE_DISTANCE").distances) == {0xFFFF}

@@ -9,7 +9,7 @@ What this bridge makes of a DJI Mini 4 Pro, service by service of the [MAVLink m
 | microservice | state | what works | what does not | tested up to |
 |---|---|---|---|---|
 | [Heartbeat](#heartbeat) | ✅ | vehicle and camera are found, lost and found again | | real flight |
-| [Telemetry](#telemetry) | ✅ | attitude, position, speed, GPS, battery, home, flight state | angular rates, airspeed, throttle: DJI does not tell them | real flight |
+| [Telemetry](#telemetry) | ✅ | attitude, position, speed, GPS, battery, home, flight state, distances to obstacles (these not yet with the real aircraft) | angular rates, airspeed, throttle: DJI does not tell them | real flight |
 | [Command](#command) | ✅ | take control, take off, land, return, stop, go on, start a mission | arming alone, going to a place, a height or heading for take-off | mission start: real flight. The rest: aircraft's simulator |
 | [Mission](#mission) | ✅ | upload, download, start, progress; plans of DroneTM and QGroundControl's Survey | fences, rally points, starting in the middle | real flight |
 | [Camera v2](#camera-v2) | ✅ | photo, video, mode, card, a message for each photo, live picture | zoom, focus, series by time | photo messages, mode: real flight. The rest: aircraft on a table |
@@ -51,12 +51,23 @@ One for the vehicle (component 1, quadrotor) and one for the camera (component 1
 | BATTERY_STATUS | 1 | `ChargeRemainingInPercent`, `CellVoltages`, `Voltage`, `Current`, `BatteryTemperature` | without cell voltages the total is sent as one cell |
 | EXTENDED_SYS_STATE | 2 | `IsFlying`, `AreMotorsOn`, `FCFlightMode` |  |
 | HOME_POSITION | 0.5 | `HomeLocation` | needs `--takeoff-amsl`; its altitude is that of take-off |
-| SYS_STATUS | 1 | the battery again, `GPSSignalLevel`, `AreMotorsOn` | GPS and motors are the only sensors in it: DJI says nothing about the others |
+| SYS_STATUS | 1 | the battery again, `GPSSignalLevel`, `AreMotorsOn` | GPS and motors are the only sensors in it. Whether the vision sensors work is told by OBSTACLE_DISTANCE |
 | CURRENT_MODE | 0.5 | `FCFlightMode` | goes with AVAILABLE_MODES |
+| OBSTACLE_DISTANCE | 5 | `ObstacleData`, `PerceptionInfo` | the nearest in every 5 degrees, clockwise from the nose, up to 12 m. See below |
 | SYSTEM_TIME | 1 | | the UTC is the computer's, the other time the phone's |
 | STATUSTEXT | on connect |  |  |
 
 What is not known is sent as MAVLink's "unknown", never as a made-up value. SET_MESSAGE_INTERVAL changes the rates, 20 Hz at most.
+
+**Obstacles.** The bridge tells what the aircraft's vision sensors see. It does not brake or steer around anything: that is for the program that steers.
+
+- A side (ahead, right, behind, left) counts only while DJI says that its sensor works. Otherwise it is "unknown" (65535), never "nothing there" (1201). On the ground a Mini 4 Pro has them off and says 60 m in every direction, for a wall as well.
+- "Nothing there" goes as far as 12 m, the range of the sensors on the left and right. Ahead they reach farther, which this message cannot say for one side alone.
+- `time_usec` is when DJI told the distances, by the clock of `time_boot_ms`. DJI tells them only when they change, so an old one can still be true.
+- DJI does not write down which direction the first distance is. That it is the nose, and that the others follow clockwise, is taken from how DJI's sample app draws them. **Not yet checked in the air**, and neither are the distances themselves.
+- Up and down are not sent.
+- QGroundControl draws them around the aircraft once "Show obstacle distance overlay on map and video" is on in its Fly View settings. It is off at first.
+- DJI's documentation lists the aircraft that avoid obstacles by themselves while a program steers them (offboard control). The Mini 4 Pro is not among them.
 
 **Heights.** DJI's height above sea level cannot be used: photos from one take-off place on five days put it at 182, 178, 302, 157 and 92 m. So the operator gives the height of the take-off point with `--takeoff-amsl`. Without it no position is sent, and the bridge says so.
 

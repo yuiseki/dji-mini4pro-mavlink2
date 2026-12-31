@@ -120,6 +120,21 @@ class Phone:
         self.taken = False
 
 
+POST = (20.0, 18.0)  # m north and east of the take-off point: the one thing in the made-up world
+
+
+def vision(north: float, east: float, yaw: float, flying: bool) -> dict:
+    """What the sensors say of the post, 0.6 m thick. On the ground they are off and say "nothing", as the real ones do."""
+    n, e = POST[0] - north, POST[1] - east
+    d, around = math.hypot(n, e), [60000] * 360
+    if flying and 0.3 < d < 15:
+        half = math.ceil(math.degrees(math.asin(0.3 / d)))
+        for a in range(-half, half + 1):
+            around[round(math.degrees(math.atan2(e, n)) - yaw + a) % 360] = round((d - 0.3) * 1000)
+    return {"Obstacles": {"interval": 1, "around": around, "up": 60000, "down": 60000, "age": 0},
+            "Avoidance": {"type": "BRAKE", "horizontal": True, "seesAhead": flying, "seesRight": flying, "seesBehind": flying, "seesLeft": flying}}
+
+
 class Mock:
     """A made-up aircraft: waits, takes off, flies a circle, lands, and again. No physics worth the name."""
 
@@ -148,6 +163,7 @@ class Mock:
             "CameraSDCardInserted": True, "CameraSDCardState": "NORMAL", "SDCardTotalSpace": 117889, "SDCardRemainSpace": 117000,
             "GimbalAttitude": {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}, "YawRelativeToAircraftHeading": 0.0,
             "Current": -4000 if flying else -500, "CellVoltages": "[4001, 3999]", "BatteryTemperature": 30.0, "GoHomeHeight": 60, "HeightLimit": 120,
+            **vision(n, e, math.degrees(turn), flying),
         }
 
     def __iter__(self):
@@ -304,7 +320,7 @@ class MockAircraft(Mock):
         self.step(self.speedup / self.hz)
         climb = {"AUTO_TAKE_OFF": -self.CLIMB, "AUTO_LANDING": self.SINK}.get(self.mode, 0.0)
         at = {"latitude": self.at[0] + self.north / 111_195, "longitude": self.at[1] + self.east / (111_195 * math.cos(math.radians(self.at[0]))), "altitude": self.up}
-        return {**super().telemetry(0), "AreMotorsOn": self.motors, "IsFlying": self.up > 0, "FCFlightMode": self.mode, "Altitude": self.up,
+        return {**super().telemetry(0), **vision(self.north, self.east, self.yaw, self.up > 0), "AreMotorsOn": self.motors, "IsFlying": self.up > 0, "FCFlightMode": self.mode, "Altitude": self.up,
                 "CameraWorkMode": "RECORD_VIDEO" if self.video else "SHOOT_PHOTO", "IsShootingPhoto": self.shutter > 0,
                 "IsRecording": self.recorded is not None, "RecordingTime": int(self.recorded or 0), "GimbalAttitude": {"pitch": self.tilt, "roll": 0.0, "yaw": 0.0},
                 "AircraftAttitude": {"pitch": 0.0, "roll": 0.0, "yaw": (self.yaw + 180) % 360 - 180}, "engaged": self.mode == "JOYSTICK",

@@ -79,6 +79,9 @@ class State:
     mission_waypoint: int | None = None
     return_height: float | None = None
     height_limit: float | None = None
+    # m by degree, clockwise from the nose. None: not known. math.inf: that sensor works and sees nothing.
+    around: tuple[float | None, ...] = ()
+    around_ns: int = 0  # when DJI told them, by the phone's clock. It tells them only when they change
 
     @property
     def speed(self):
@@ -123,6 +126,7 @@ def read(t: dict, phone_ns: int) -> State | None:
     g = [number(g.get(k)) for k in ("roll", "pitch")] if isinstance(g, dict) else [None] * 2
     volts, amps = number(t.get("Voltage")), number(t.get("Current"))
     level = t.get("GPSSignalLevel")
+    seen = t.get("Obstacles") or {}
     return State(
         phone_ns=phone_ns,
         motors=t.get("AreMotorsOn"),
@@ -159,7 +163,30 @@ def read(t: dict, phone_ns: int) -> State | None:
         mission_waypoint=t.get("MissionWaypoint"),
         return_height=number(t.get("GoHomeHeight")),
         height_limit=number(t.get("HeightLimit")),
+        around=around(seen, t.get("Avoidance") or {}),
+        around_ns=phone_ns - round((number(seen.get("age")) or 0) * 1e6),
     )
+
+
+SIDES = ("seesAhead", "seesRight", "seesBehind", "seesLeft")
+NOTHING_MM = 60000
+
+
+def around(seen: dict, sees: dict) -> tuple[float | None, ...]:
+    """360 distances, or none. DJI does not write down where the first one is. Its sample app draws it at the nose and the
+    others clockwise.
+
+    A sensor that is off says "nothing" too, for a wall as for the floor below, so a side counts only while it "sees".
+    """
+    step, mm = seen.get("interval"), seen.get("around")
+    if not isinstance(step, int) or step < 1 or not isinstance(mm, list) or len(mm) * step != 360:
+        return ()
+    out: list[float | None] = [None] * 360
+    for i, v in enumerate(mm):
+        v = number(v)
+        if v is not None and v > 0 and sees.get(SIDES[(i * step + 45) // 90 % 4]) is True:
+            out[i * step] = math.inf if v >= NOTHING_MM else v / 1000
+    return tuple(out)
 
 
 def cells(v) -> tuple[float, ...]:

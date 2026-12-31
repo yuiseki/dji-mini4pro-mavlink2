@@ -95,7 +95,7 @@ def battery(s: State, amsl):
 
 
 def sys_status(s: State, amsl):
-    """Many ground stations read the battery from here. DJI tells of the GPS and the motors, and of no other sensor."""
+    """Many ground stations read the battery from here. Only the GPS and the motors: whether the vision sensors work is in OBSTACLE_DISTANCE."""
     gps, motors = m.MAV_SYS_STATUS_SENSOR_GPS, m.MAV_SYS_STATUS_SENSOR_MOTOR_OUTPUTS
     turning = motors if s.motors else 0
     volts = sum(s.battery_cells) if s.battery_cells else s.battery_volts
@@ -126,6 +126,24 @@ def current_mode(s: State, amsl):
     return m.MAVLink_current_mode_message({**STANDARD, **STANDARD_TOO}.get(s.mode, m.MAV_STANDARD_MODE_NON_STANDARD), mode_number(s), 0)
 
 
+OBSTACLE_M = 12  # as far as all four sides can measure: the left and the right one no farther
+SECTOR = 5  # degrees
+
+
+def obstacle_distance(s: State, amsl):
+    """The nearest in every 5 degrees. Sent while everything is unknown too, so that nobody goes on with the last ones.
+
+    The time is when DJI told them, which can be long ago in the open: it speaks only when something changes."""
+    if not s.around:
+        return None
+    cm = []
+    for middle in range(0, 360, SECTOR):
+        some = [s.around[(middle + i) % 360] for i in range(-(SECTOR // 2), SECTOR // 2 + 1)]
+        near = [x for x in some if x is not None and x <= OBSTACLE_M]
+        cm.append(int(min(near) * 100) if near else U16 if None in some else OBSTACLE_M * 100 + 1)
+    return m.MAVLink_obstacle_distance_message(s.around_ns // 1000, m.MAV_DISTANCE_SENSOR_UNKNOWN, cm, SECTOR, 0, OBSTACLE_M * 100, 0, 0, m.MAV_FRAME_BODY_FRD)
+
+
 # What is streamed, and how often by default (Hz). The phone sends the state about 18 times a second.
 STREAMS = {
     m.MAVLINK_MSG_ID_HEARTBEAT: (heartbeat, 1),
@@ -138,6 +156,7 @@ STREAMS = {
     m.MAVLINK_MSG_ID_EXTENDED_SYS_STATE: (extended_state, 2),
     m.MAVLINK_MSG_ID_HOME_POSITION: (home, 0.5),
     m.MAVLINK_MSG_ID_CURRENT_MODE: (current_mode, 0.5),
+    m.MAVLINK_MSG_ID_OBSTACLE_DISTANCE: (obstacle_distance, 5),
 }
 MAX_HZ = 20
 

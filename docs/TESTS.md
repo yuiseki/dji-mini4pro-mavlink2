@@ -45,12 +45,14 @@ The packets of the second survey, compared afterwards with what the phone had se
 
 - 2026-12-27: two photos, change to video and back, recording, tilt to -45, -90 and 0. Each photo showed as one change of `IsShootingPhoto` and one new file. Attitude: nose up, right side down and clockwise are positive, as MAVLink defines.
 - 2026-12-30: live picture and attitude in QGC with the aircraft in the hand.
+- 2026-12-31, distances: with the motors off, DJI said 60000 mm for all 360 directions and for up and down, with a person 1 m away and the floor below, and that none of its vision sensors worked. So the bridge tells those as unknown. Real distances have not been seen yet.
 
 ## With made-up aircraft
 
 - QGC: discovery, telemetry, the custom actions, the camera panel, the gimbal menu, Plan View. Compared with how ArduCopter 4.7.3 in simulation answers the same requests.
 - DroneTM's plan (36 items) uploaded, started and followed to the landing in QGC. Its 16 photos are within 1.7 m and 0.02 m in height of those ArduCopter took in simulation from the same plan.
 - A survey made in QGC (4 photos).
+- 2026-12-31: OBSTACLE_DISTANCE, drawn by QGC around the aircraft: a made-up post to the north-east at 6.01 m, in the right direction with the nose to the east.
 - [examples/fly_plan.py](../examples/fly_plan.py) with this bridge (27 photos), and its code with ArduCopter.
 - QGC reads the list of modes and shows "Position" for DJI's P-GPS. It fetches both metadata files by file transfer, and its parameter page shows their names, units and that they are read-only.
 - [examples/fly_velocities.py](../examples/fly_velocities.py), take-off to landing.

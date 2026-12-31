@@ -126,3 +126,63 @@ def test_everything_can_be_encoded_from_almost_nothing():
     for make, _ in messages.STREAMS.values():
         if message := make(s, None):
             wire(message)
+
+
+FREE, UNKNOWN = 1201, 0xFFFF
+SEES = {"seesAhead": True, "seesRight": True, "seesBehind": True, "seesLeft": True}
+
+
+def distances(around=None, interval=1, age=0, **sees):
+    s = state(Obstacles={"interval": interval, "around": [60000] * 360 if around is None else around, "up": 60000, "down": 60000, "age": age}, Avoidance={**SEES, **sees})
+    message = messages.obstacle_distance(s, None)
+    return message and wire(message)
+
+
+def test_obstacles_go_clockwise_from_the_nose_in_cm():
+    around = [60000] * 360
+    around[0], around[90], around[178], around[272] = 5000, 700, 11990, 0x7FFF
+    d = distances(around)
+    assert (d.frame, d.increment, d.increment_f, d.angle_offset) == (m.MAV_FRAME_BODY_FRD, 5, 0, 0)
+    assert (d.min_distance, d.max_distance, d.sensor_type) == (0, 1200, m.MAV_DISTANCE_SENSOR_UNKNOWN)
+    assert {i: x for i, x in enumerate(d.distances) if x != FREE} == {0: 500, 18: 70, 36: 1199}  # the one at 32 m is out of the range all sides share
+
+
+def test_the_nearest_of_five_degrees_is_told_and_rounded_towards_the_aircraft():
+    around = [60000] * 360
+    around[358], around[1], around[3] = 3009, 4000, 2000
+    assert distances(around).distances[:2] == [300, 200]
+    assert distances(around).distances[71] == FREE
+
+
+def test_a_side_whose_sensor_does_not_work_is_unknown_and_never_free():
+    d = distances(seesRight=False).distances
+    assert d[9 + 1:27] == [UNKNOWN] * 17 and d[28:] == [FREE] * 44 and d[:9] == [FREE] * 9
+    assert d[9] == UNKNOWN  # half of it is on the side that does not see
+    # On the floor a Mini 4 Pro says 60 m all around, with every sensor off.
+    assert distances(**dict.fromkeys(SEES, False)).distances == [UNKNOWN] * 72
+    assert distances([1000] * 360, seesAhead=None).distances[0] == UNKNOWN
+    s = state(Obstacles={"interval": 1, "around": [60000] * 360, "age": 0}, Avoidance=None)
+    assert wire(messages.obstacle_distance(s, None)).distances == [UNKNOWN] * 72
+
+
+@pytest.mark.parametrize("bad", [0, -1, None, "far", True])
+def test_what_is_no_distance_is_unknown_unless_something_near_is_seen(bad):
+    around = [60000] * 360
+    around[0] = bad
+    assert distances(around).distances[0] == UNKNOWN
+    around[1] = 900
+    assert distances(around).distances[0] == 90
+
+
+@pytest.mark.parametrize("obstacles", [None, {}, {"interval": 0, "around": []}, {"interval": 1, "around": [1000] * 90}, {"interval": None, "around": None}])
+def test_no_obstacle_message_without_a_whole_circle(obstacles):
+    assert messages.obstacle_distance(state(Obstacles=obstacles, Avoidance=SEES), None) is None
+
+
+def test_other_steps_leave_unknown_what_lies_between():
+    assert distances([4000] * 4, interval=90).distances[:19] == [400] + [UNKNOWN] * 17 + [400]
+
+
+def test_the_time_of_the_distances_is_when_dji_told_them():
+    assert distances(age=1500).time_usec == 3_500_000  # the state is of 5 s
+    assert distances(age=None).time_usec == 5_000_000
